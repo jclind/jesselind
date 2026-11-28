@@ -1,6 +1,7 @@
 // Jesse's Christmas list, served at /christmas. The page is unlisted: nothing
 // links to it, the sitemap skips it, and it carries a noindex tag. To add an
-// item, add an entry here. Prices are what each store showed on 2026-11-25.
+// item, add an entry here. Prices are what each store showed on 2026-11-25,
+// except the Anker charger (2026-11-28).
 
 export type ChristmasItem = {
   name: string
@@ -44,6 +45,13 @@ export const christmasItems: ChristmasItem[] = [
     url: 'https://www.amazon.com/dp/B08YLY7VLS?th=1&psc=1',
     image: 'https://m.media-amazon.com/images/I/91rL9E0749L._AC_SL500_.jpg',
     note: 'White, 6 pairs, size Large',
+  },
+  {
+    name: 'Anker Nano 65W USB-C charger',
+    store: 'Amazon',
+    price: '$19.99',
+    url: 'https://www.amazon.com/dp/B08T5QN2TR',
+    image: 'https://m.media-amazon.com/images/I/61PRvw0FyDL._AC_SL500_.jpg',
   },
 ]
 
