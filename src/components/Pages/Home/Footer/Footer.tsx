@@ -12,6 +12,14 @@ const Footer = () => {
   }
 
   useEffect(() => {
+    // On touch screens Footer.module.scss moves the image from a scroll
+    // timeline, which can't lag the scroll the way this listener does.
+    if (
+      window.matchMedia('(hover: none)').matches &&
+      CSS.supports('animation-timeline: view()')
+    )
+      return
+
     const handleScroll = () => {
       const footer = footerRef.current
       const bg = bgImageRef.current
