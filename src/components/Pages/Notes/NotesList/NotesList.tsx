@@ -31,7 +31,7 @@ const NotesList = () => {
       <div className={`${styles.content} notes-content`}>
         <NavHeader links={links} />
         <FileList list={notesList} />
-        <BackButton />
+        <BackButton href='/files/' />
       </div>
     </div>
   )

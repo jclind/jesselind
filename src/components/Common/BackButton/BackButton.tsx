@@ -1,21 +1,12 @@
-import React from 'react'
 import styles from './BackButton.module.scss'
 
-const BackButton = () => {
-  const handleGoBack = (e: any) => {
-    e.preventDefault() // Prevent default link behavior
-
-    const path = window.location.pathname
-    const segments = path.split('/').filter(segment => segment !== '')
-    segments.pop() // Remove last segment
-
-    const parentPath =
-      '/' + segments.join('/') + (segments.length > 0 ? '/' : '')
-    window.location.href = parentPath
-  }
-
+// A plain link to the page above this one. Callers pass the parent path
+// because most of these pages render with no client JS, so nothing can work
+// it out from the address at click time, and a relative '../' lands one level
+// too high on a URL without its trailing slash.
+const BackButton = ({ href }: { href: string }) => {
   return (
-    <a href='../' className='notes-back-btn' onClick={handleGoBack}>
+    <a href={href} className='notes-back-btn'>
       ../
     </a>
   )

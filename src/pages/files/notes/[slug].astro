@@ -29,5 +29,5 @@ const { note } = Astro.props;
 ---
 
 <Layout title={note.title} description={note.text[0]}>
-  <SingleNote note={note} client:load />
+  <SingleNote note={note} />
 </Layout>

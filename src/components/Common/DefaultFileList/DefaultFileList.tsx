@@ -8,10 +8,12 @@ import type { NavLinkType } from '../NavHeader/NavHeader'
 
 const DefaultFileList = ({
   navLinks,
+  backHref,
   fileLinks,
   emptyMessage,
 }: {
   navLinks: NavLinkType[]
+  backHref: string
   fileLinks: FileLinkType[]
   emptyMessage?: string
 }) => {
@@ -20,7 +22,7 @@ const DefaultFileList = ({
       <div className={`${styles.content} notes-content`}>
         <NavHeader links={navLinks} />
         <FileList list={fileLinks} emptyMessage={emptyMessage} />
-        <BackButton />
+        <BackButton href={backHref} />
       </div>
     </div>
   )
