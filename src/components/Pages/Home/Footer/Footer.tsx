@@ -94,6 +94,7 @@ const Footer = () => {
                   src='/images/jesselind_kanji_logo.webp'
                   alt='Jesse Lind Logo'
                   draggable='false'
+                  loading='lazy'
                 />
               </div>
             </a>
