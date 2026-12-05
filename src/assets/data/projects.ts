@@ -76,7 +76,7 @@ export const projects: ProjectType[] = [
       "My personal photography portfolio website. I've always been fascinated with photography and capturing moments, and over the years, I've taken some pictures that I think are worthy of sharing.",
     ],
     images: genProjectImgs('jesselind-photography'),
-    link: 'https://jesselindphoto.vercel.app/',
+    link: 'https://photo.jesselind.com/',
     slug: 'jesselind-photography',
     github: 'https://github.com/jclind/jesselind-photo',
   },
