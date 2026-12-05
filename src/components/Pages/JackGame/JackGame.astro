@@ -117,7 +117,7 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
       <a href="https://github.com/jclind/shadow-strike-jack" target="_blank" rel="noopener noreferrer">github</a>
     </div>
 
-    <a href="../" class="notes-back-btn" id="jack-back">../</a>
+    <a href="/files/notes/" class="notes-back-btn">../</a>
   </div>
 </div>
 
@@ -320,14 +320,6 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   // player replay after the game halts (or just reset mid-run).
   document.getElementById('jack-restart')?.addEventListener('click', () => {
     start();
-  });
-
-  // Back button: go up one path segment (matches the React BackButton behavior).
-  document.getElementById('jack-back')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    const segments = window.location.pathname.split('/').filter(Boolean);
-    segments.pop();
-    window.location.href = '/' + segments.join('/') + (segments.length ? '/' : '');
   });
 
   main();

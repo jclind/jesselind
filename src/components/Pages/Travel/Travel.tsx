@@ -321,7 +321,7 @@ const Travel = () => {
           </ul>
         </div>
 
-        <BackButton />
+        <BackButton href='/files/' />
       </div>
 
       {tip && tipCountry && !selected && (

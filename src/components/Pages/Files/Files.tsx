@@ -24,7 +24,7 @@ const Files = () => {
             <a href={link.src}>{link.name}</a>
           ))}
         </div>
-        <BackButton />
+        <BackButton href='/' />
       </div>
     </div>
   )

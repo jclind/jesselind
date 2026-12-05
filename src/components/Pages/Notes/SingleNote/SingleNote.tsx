@@ -26,7 +26,7 @@ const SingleNote = ({ note }: { note: NoteType }) => {
           })}
         </div>
         <div className={styles.date}>{formatNotesDate(note.date)}</div>
-        <BackButton />
+        <BackButton href='/files/notes/' />
       </div>
     </div>
   )
