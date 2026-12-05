@@ -1,7 +1,6 @@
 ---
-import SmoothScroll from '../components/Util/SmoothScroll';
+// import SmoothScroll from '../components/Util/SmoothScroll';
 import '@fontsource-variable/montserrat';
-import '../components/Util/SmoothScroll'
 
 import { LEGAL_NAME, WEBSITE_DESCRIPTION } from '../assets/data/legalInfo';
 
@@ -29,6 +28,10 @@ const GOOGLE_ANALYTICS_ID = 'G-G33532W32B'
 
 			gtag('config', GOOGLE_ANALYTICS_ID);
 		</script>
+		<script>
+			import Lenis from 'lenis'
+			new Lenis({ autoRaf: true })
+		</script>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width" />
 		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -46,7 +49,7 @@ const GOOGLE_ANALYTICS_ID = 'G-G33532W32B'
 		<link rel="sitemap" href="/sitemap-index.xml" />
 	</head>
 	<body>
-		<SmoothScroll client:load />
+		<!-- <SmoothScroll client:load /> -->
 		<main>
 			<slot />
 		</main>
