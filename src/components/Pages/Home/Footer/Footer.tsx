@@ -13,17 +13,20 @@ const Footer = () => {
 
   useEffect(() => {
     // On touch screens Footer.module.scss moves the image from a scroll
-    // timeline, which can't lag the scroll the way this listener does.
-    if (
-      window.matchMedia('(hover: none)').matches &&
-      CSS.supports('animation-timeline: view()')
-    )
-      return
+    // timeline, which can't lag the scroll the way this listener does. The
+    // listener stays attached and steps aside while that holds, because a
+    // tablet that gains a mouse stops matching (hover: none) mid-visit.
+    const touch = window.matchMedia('(hover: none)')
+    const timeline = CSS.supports('animation-timeline: view()')
 
     const handleScroll = () => {
       const footer = footerRef.current
       const bg = bgImageRef.current
       if (!footer || !bg) return
+      if (timeline && touch.matches) {
+        bg.style.transform = ''
+        return
+      }
 
       const rect = footer.getBoundingClientRect()
       const viewportHeight = window.innerHeight
@@ -48,11 +51,13 @@ const Footer = () => {
 
     window.addEventListener('scroll', handleScroll)
     window.addEventListener('resize', handleScroll)
+    touch.addEventListener('change', handleScroll)
     handleScroll() // run on mount
 
     return () => {
       window.removeEventListener('scroll', handleScroll)
       window.removeEventListener('resize', handleScroll)
+      touch.removeEventListener('change', handleScroll)
     }
   }, [])
 
