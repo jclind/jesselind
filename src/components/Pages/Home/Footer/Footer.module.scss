@@ -142,3 +142,54 @@
     }
   }
 }
+
+// Touch screens scroll on their own thread, so the scroll listener in
+// Footer.tsx runs a frame behind and the image stutters. There the browser
+// moves the image from the footer's view timeline instead, in step with the
+// scroll. The keyframes are the listener's math solved over the footer's
+// entry: it centres the image on the visible part of the footer, which comes
+// to -0.5 to -0.1 of the footer height on phones (90vh footer, 0.8 factor)
+// and -0.5 to 0 on wider screens. vh, unlike innerHeight, holds still when
+// Safari's toolbar collapses.
+@media (hover: none) {
+  @supports (animation-timeline: view()) {
+    // Named on the footer itself: its overflow: hidden makes it a scroll
+    // container, so view() on the image would track the wrong scroller.
+    .Footer {
+      view-timeline: --footer block;
+
+      .background_image {
+        // Longhands only. The minifier folds a shorthand and the timeline
+        // into one `animation`, which can't carry a timeline, so the browser
+        // drops the lot.
+        animation-name: footer-drift;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: --footer;
+        animation-range: entry 0% entry 100%;
+
+        @media (max-width: $breakpoint-sm) {
+          animation-name: footer-drift-sm;
+        }
+      }
+    }
+  }
+}
+
+@keyframes footer-drift {
+  from {
+    transform: translate(-50%, calc(-50vh - 1px));
+  }
+  to {
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes footer-drift-sm {
+  from {
+    transform: translate(-50%, -45vh);
+  }
+  to {
+    transform: translate(-50%, -9vh);
+  }
+}
