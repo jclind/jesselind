@@ -75,7 +75,7 @@ const Footer = () => {
               media={`(min-width: ${scssVars.breakpointSM})`}
               srcSet='/images/home_footer_large.webp'
             />
-            <img src='/images/home_footer_large.webp' alt='' />
+            <img src='/images/home_footer_large.webp' alt='' loading='lazy' />
           </picture>
         </div>
         <div className={styles.box_top}></div>

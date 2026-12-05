@@ -52,7 +52,7 @@ const Privacy = () => {
             .
           </p>
         </div>
-        <BackButton />
+        <BackButton href='/files/legal/' />
       </div>
     </div>
   )
