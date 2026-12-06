@@ -11,6 +11,11 @@ export type ProjectType = {
 
 const projectImgPath = '/images/projects/'
 
+// Every project image is square. The <img> width and height only give the
+// browser that 1:1 shape before the file loads; CSS sets the drawn size.
+// npm run smoke fails if a non-square image lands in public/images/projects/.
+export const PROJECT_IMAGE_SIZE = 1288
+
 const genProjectImgs = (
   projectName: string,
   basePath: string = projectImgPath

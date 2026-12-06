@@ -70,12 +70,22 @@ const Footer = () => {
             <source
               media={`(max-width: ${scssVars.breakpointSM})`}
               srcSet='/images/home_footer_mobile.webp'
+              width={1119}
+              height={1542}
             />
             <source
               media={`(min-width: ${scssVars.breakpointSM})`}
               srcSet='/images/home_footer_large.webp'
+              width={4570}
+              height={4096}
             />
-            <img src='/images/home_footer_large.webp' alt='' loading='lazy' />
+            <img
+              src='/images/home_footer_large.webp'
+              alt=''
+              loading='lazy'
+              width={4570}
+              height={4096}
+            />
           </picture>
         </div>
         <div className={styles.box_top}></div>
@@ -95,6 +105,8 @@ const Footer = () => {
                   alt='Jesse Lind Logo'
                   draggable='false'
                   loading='lazy'
+                  width={664}
+                  height={587}
                 />
               </div>
             </a>

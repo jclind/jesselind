@@ -33,6 +33,8 @@ const Hero = () => {
         <img
           src='/images/jesselind_overlapping.webp'
           alt='Jesse Lind Logo'
+          width={786}
+          height={404}
           draggable='false'
           className={styles.logo}
         />
@@ -85,6 +87,8 @@ const Hero = () => {
           <img
             src='/images/jesselind_kanji_logo.webp'
             alt='jesse lind kanji logo'
+            width={664}
+            height={587}
             draggable='false'
           />
         </a>

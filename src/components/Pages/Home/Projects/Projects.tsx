@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import styles from './Projects.module.scss'
-import { projects } from '../../../../assets/data/projects'
+import { projects, PROJECT_IMAGE_SIZE } from '../../../../assets/data/projects'
 import {
   splitTextToSpans,
   useTextAnimation,
@@ -51,6 +51,8 @@ const Projects = () => {
                         key={imgIndex}
                         src={image}
                         alt={`${project.title} image ${imgIndex + 1}`}
+                        width={PROJECT_IMAGE_SIZE}
+                        height={PROJECT_IMAGE_SIZE}
                         loading='lazy'
                       />
                     </div>
