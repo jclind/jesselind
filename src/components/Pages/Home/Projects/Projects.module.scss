@@ -40,6 +40,11 @@
       max-width: 65%;
 
       .project {
+        // Full width up to the cap. Without it the centered list sizes each
+        // card to its content, and a card whose lazy images haven't loaded
+        // has none, so it collapsed to 90px and grew by 750px when they
+        // arrived, moving the scrollbar.
+        width: 100%;
         max-width: 800px;
         display: flex;
         flex-wrap: wrap;
@@ -77,6 +82,10 @@
           align-items: flex-end;
           width: 100%;
           padding: $gap-medium var(--horizontal-padding);
+        }
+
+        .imageLink {
+          width: 100%;
         }
 
         a {
