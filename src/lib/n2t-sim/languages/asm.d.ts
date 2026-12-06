@@ -1,4 +1,4 @@
-import { Result } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Result } from "../vendor/jiffies/result.js";
 import { ASSIGN_ASM, ASSIGN_OP, COMMANDS_ASM, COMMANDS_OP, JUMP_ASM, JUMP_OP } from "../cpu/alu.js";
 import { CompilationError, Span } from "./base.js";
 export declare const grammar: import("ohm-js").Grammar;

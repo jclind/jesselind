@@ -1,4 +1,4 @@
-import { Result } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Result } from "../vendor/jiffies/result.js";
 import { type Dict, type Grammar, Interval, type Semantics } from "ohm-js";
 export declare const grammars: {
     Base: Grammar;

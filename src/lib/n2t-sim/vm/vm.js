@@ -1,4 +1,4 @@
-import { Err, isErr, Ok, unwrap, } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Err, isErr, Ok, unwrap, } from "../vendor/jiffies/result.js";
 import { createError } from "../languages/base.js";
 import { VM_BUILTINS } from "./builtins.js";
 import { VmMemory } from "./memory.js";

@@ -1,5 +1,5 @@
-import { assertExists } from "@davidsouther/jiffies/lib/esm/assert.js";
-import { Err, Ok } from "@davidsouther/jiffies/lib/esm/result.js";
+import { assertExists } from "../vendor/jiffies/assert.js";
+import { Err, Ok } from "../vendor/jiffies/result.js";
 import { grammar as ohmGrammar } from "ohm-js";
 import { ASSIGN, COMMANDS, isAssignAsm, isCommandAsm, JUMP, } from "../cpu/alu.js";
 import { KEYBOARD_OFFSET, SCREEN_OFFSET } from "../cpu/memory.js";

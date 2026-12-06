@@ -146,6 +146,6 @@ export declare const JACK: {
     parser: import("ohm-js").Grammar;
     grammar: string;
     semantics: import("ohm-js").Semantics;
-    parse: (source: string) => import("@davidsouther/jiffies/lib/esm/result.js").Result<Class, import("./base.js").CompilationError>;
+    parse: (source: string) => import("../vendor/jiffies/result.js").Result<Class, import("./base.js").CompilationError>;
 };
 export {};

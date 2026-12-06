@@ -1,4 +1,4 @@
-import { Err, Ok, Result } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Err, Ok, Result } from "../vendor/jiffies/result.js";
 import { MemoryAdapter, RAM } from "../cpu/memory.js";
 import { CompilationError } from "../languages/base.js";
 import { Segment, VmInstruction } from "../languages/vm.js";
