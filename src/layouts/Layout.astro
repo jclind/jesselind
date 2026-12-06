@@ -1,13 +1,19 @@
 ---
-import '@fontsource-variable/montserrat';
 import { LEGAL_NAME, WEBSITE_DESCRIPTION } from '../assets/data/legalInfo';
 
 interface Props {
 	title?: string;
 	description?: string;
 	noindex?: boolean;
+	// Aspekta weights the page's first screen draws in, fetched before the CSS
+	// asks for them so the text paints in Aspekta rather than swapping in from
+	// Arial. List only what shows before scrolling, at 1440 and 390 wide. Each
+	// preload is a 21 KB download that competes with the CSS for bandwidth and
+	// delays the first paint on a slow connection. The nav breadcrumbs are 200,
+	// project and note titles 500, and the number column in file lists 400.
+	preloadFonts?: number[];
 }
-const { title = LEGAL_NAME, description = WEBSITE_DESCRIPTION, noindex = false } = Astro.props;
+const { title = LEGAL_NAME, description = WEBSITE_DESCRIPTION, noindex = false, preloadFonts = [200] } = Astro.props;
 const siteName = LEGAL_NAME
 const GOOGLE_ANALYTICS_ID = 'G-G33532W32B'
 ---
@@ -32,6 +38,9 @@ const GOOGLE_ANALYTICS_ID = 'G-G33532W32B'
 		</script>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width" />
+		{preloadFonts.map((weight) => (
+			<link rel="preload" href={`/fonts/Aspekta/Aspekta-${weight}.woff2`} as="font" type="font/woff2" crossorigin />
+		))}
 		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{title}</title>

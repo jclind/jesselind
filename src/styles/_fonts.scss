@@ -1,3 +1,10 @@
+// Loaded once, from global.scss. Don't `@use` this from _vars.scss or a CSS
+// module: every file that does re-emits all of these @font-face rules.
+//
+// Each page preloads the weights its first screen uses, through Layout's
+// preloadFonts prop. public/_headers caches /fonts/* for a year, so replacing
+// a font file means giving it a new name.
+
 $aspekta-font-path: '/fonts/Aspekta';
 
 @mixin aspekta-font($weight, $filename) {
@@ -6,6 +13,7 @@ $aspekta-font-path: '/fonts/Aspekta';
     src: url('#{$aspekta-font-path}/#{$filename}.woff2') format('woff2');
     font-weight: $weight;
     font-style: normal;
+    font-display: swap;
   }
 }
 
@@ -17,3 +25,30 @@ $aspekta-font-path: '/fonts/Aspekta';
 @include aspekta-font(700, 'Aspekta-700');
 @include aspekta-font(800, 'Aspekta-800');
 @include aspekta-font(900, 'Aspekta-900');
+
+// Arial resized to Aspekta's average width and line metrics, shown only while
+// Aspekta is still downloading. Lines keep their height, so text below doesn't
+// jump when the font swaps in. Single words still differ in width by a few
+// percent, so a long paragraph can rewrap.
+// Measured in Chrome against Arial with a 140-character sample. Canvas
+// measureText gave width, ascent and descent, and a line-height: normal span
+// showed the line gap is zero. Arial has no light weights, so each face is
+// regular Arial at a different size. Android has no Arial, so it skips these
+// faces and falls through to the generic Arial in $font-family-base.
+@mixin aspekta-fallback($weight, $size-adjust, $ascent, $descent) {
+  @font-face {
+    font-family: 'Aspekta Fallback';
+    src: local('Arial'), local('ArialMT');
+    font-weight: $weight;
+    font-style: normal;
+    size-adjust: $size-adjust;
+    ascent-override: $ascent;
+    descent-override: $descent;
+    line-gap-override: 0%;
+  }
+}
+
+@include aspekta-fallback(200, 97.96%, 112.3%, 33.69%);
+@include aspekta-fallback(300, 99.29%, 110.79%, 33.24%);
+@include aspekta-fallback(400, 100.63%, 109.31%, 32.79%);
+@include aspekta-fallback(500, 102.96%, 106.84%, 32.05%);

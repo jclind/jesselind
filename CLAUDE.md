@@ -54,7 +54,11 @@ The overlay says `aria-modal`, so it behaves like one: focus moves to the close 
 
 **The `media/` folder is auto-listed.** `public/media/` is a drop folder for shareable files. Anything placed there serves from the site root (`public/media/x.webp` → `/media/x.webp` — that's the shareable link) and is auto-listed at `/files/media` by `src/pages/files/media.astro`, which reads the directory with `fs` at build time — no manual list editing to add a file. `npm run media -- <file>` just copies files in. To publish, commit and deploy (development → release). Keep this in-repo only while files stay small/infrequent; large or high-volume media should move to external storage (e.g. Cloudflare R2) and the index made data-driven.
 
-**Layout & globals.** Every page wraps content in `src/layouts/Layout.astro`, which sets meta/OG tags, loads global SCSS, starts Lenis smooth scrolling from a plain `<script>` (no React, so pages without islands ship no React runtime), and injects Google Analytics via Partytown. The GA ID is hardcoded in `Layout.astro`.
+**Layout & globals.** Every page wraps content in `src/layouts/Layout.astro`, which sets meta/OG tags, starts Lenis smooth scrolling from a plain `<script>` (no React, so pages without islands ship no React runtime), and injects Google Analytics via Partytown. The GA ID is hardcoded in `Layout.astro`.
+
+Each page imports `src/styles/global.scss` itself; `Layout.astro` doesn't. A new page that skips that import loses the reset, the type scale and the Aspekta font.
+
+**Fonts.** Aspekta's `@font-face` rules live in `_fonts.scss` and are emitted once, from `global.scss`. Never `@use 'fonts'` from `_vars.scss` or a CSS module. Every module that imports vars would then repeat all of them, which is how the homepage once shipped 69. They use `font-display: swap`, so text never waits invisibly for the font, and three things keep the swap from showing. Each page preloads the weights its first screen draws through Layout's `preloadFonts` prop. The default is 200, project and note pages use `[200, 500]`, and contact uses `[]` because its links are monospace. `public/_headers` caches `/fonts/*` for a year, so a repeat visit has the font before the first paint, and a replaced font file needs a new name. While Aspekta loads, `'Aspekta Fallback'` draws Arial at Aspekta's measured size and line metrics, so lines keep their height and the text below doesn't jump when the font swaps in. When a page's first screen changes weight, update its `preloadFonts`.
 
 ## Components & styling
 
