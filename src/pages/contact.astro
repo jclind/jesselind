@@ -2,12 +2,14 @@
 import ContactHero from '../components/Pages/Contact/ContactHero';
 import Layout from '../layouts/Layout.astro';
 import '../styles/global.scss';
+// The contact links are monospace, so this page's first screen has no Aspekta
+// text to preload a font for.
 
 
 // Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
 // Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
 ---
 
-<Layout title="contact">
+<Layout title="contact" preloadFonts={[]}>
   <ContactHero />
 </Layout>

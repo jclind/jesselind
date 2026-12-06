@@ -28,6 +28,6 @@ export function getStaticPaths() {
 const { note } = Astro.props;
 ---
 
-<Layout title={note.title} description={note.text[0]}>
+<Layout title={note.title} description={note.text[0]} preloadFonts={[200, 500]}>
   <SingleNote note={note} />
 </Layout>
