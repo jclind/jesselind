@@ -61,4 +61,13 @@ export default defineConfig({
       },
     }),
   ],
+  vite: {
+    build: {
+      // Vite 8 minifies CSS with Lightning CSS, which by default rewrites
+      // media queries to range syntax, like (width<=768px). Safari before
+      // 16.4 ignores those, so the phone layout would not apply there.
+      // These targets keep the max-width and min-width form.
+      cssTarget: ['chrome87', 'edge88', 'firefox78', 'safari14'],
+    },
+  },
 })
