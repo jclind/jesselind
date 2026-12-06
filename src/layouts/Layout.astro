@@ -34,7 +34,12 @@ const GOOGLE_ANALYTICS_ID = 'G-G33532W32B'
 		</script>
 		<script>
 			import Lenis from 'lenis'
-			new Lenis({ autoRaf: true })
+			// naiveDimensions reads the page's scrollHeight each time instead of
+			// a height cached at load. Lenis only re-measures when <html> resizes,
+			// and the height: 100% below pins <html> to one screen, so images
+			// and fade-ins that load later grew the page past a bottom Lenis
+			// never updated, and scrolling stopped short of the footer.
+			new Lenis({ autoRaf: true, naiveDimensions: true })
 		</script>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width" />
