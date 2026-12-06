@@ -78,5 +78,5 @@ export declare const TST: {
     grammar: string;
     semantics: import("ohm-js").Semantics;
     parser: import("ohm-js").Grammar;
-    parse: (source: string) => import("@davidsouther/jiffies/lib/esm/result.js").Result<Tst, import("./base.js").CompilationError>;
+    parse: (source: string) => import("../vendor/jiffies/result.js").Result<Tst, import("./base.js").CompilationError>;
 };

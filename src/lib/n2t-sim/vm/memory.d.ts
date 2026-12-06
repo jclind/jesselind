@@ -1,4 +1,4 @@
-import { Result } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Result } from "../vendor/jiffies/result.js";
 import { RAM } from "../cpu/memory.js";
 import { Segment } from "../languages/vm.js";
 import { VmFrame } from "./vm.js";
