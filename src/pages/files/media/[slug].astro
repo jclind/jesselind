@@ -7,31 +7,46 @@ import Layout from '../../../layouts/Layout.astro';
 import '../../../styles/global.scss';
 import fs from 'node:fs';
 import path from 'node:path';
+import { imageMetadata } from 'astro/assets/utils';
 
-export function getStaticPaths() {
+export async function getStaticPaths() {
   const mediaDir = path.join(process.cwd(), 'public/media');
   const files = fs.existsSync(mediaDir)
     ? fs.readdirSync(mediaDir).filter((name) => !name.startsWith('.'))
     : [];
-  return files.map((file) => {
-    const ext = path.extname(file);
-    return {
-      params: { slug: path.basename(file, ext) },
-      props: { file, ext: ext.toLowerCase(), base: path.basename(file, ext) },
-    };
-  });
+  function kindOf(ext: string) {
+    return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.avif'].includes(ext)
+      ? 'image'
+      : ['.mp4', '.webm', '.mov', '.ogv'].includes(ext)
+        ? 'video'
+        : ['.mp3', '.wav', '.m4a', '.flac', '.ogg'].includes(ext)
+          ? 'audio'
+          : 'file';
+  }
+
+  return Promise.all(
+    files.map(async (file) => {
+      const ext = path.extname(file).toLowerCase();
+      const kind = kindOf(ext);
+      // An image's pixel size goes in its width and height, so the page keeps
+      // room for it before it loads. A file it can't read gets neither.
+      let size: { width: number; height: number } | undefined;
+      if (kind === 'image') {
+        try {
+          const { width, height } = await imageMetadata(fs.readFileSync(path.join(mediaDir, file)));
+          size = { width, height };
+        } catch {}
+      }
+      return {
+        params: { slug: path.basename(file, path.extname(file)) },
+        props: { file, ext, kind, size, base: path.basename(file, path.extname(file)) },
+      };
+    })
+  );
 }
 
-const { file, ext, base } = Astro.props;
+const { file, ext, kind, size, base } = Astro.props;
 const src = `/media/${file}`;
-
-const kind = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.avif'].includes(ext)
-  ? 'image'
-  : ['.mp4', '.webm', '.mov', '.ogv'].includes(ext)
-    ? 'video'
-    : ['.mp3', '.wav', '.m4a', '.flac', '.ogg'].includes(ext)
-      ? 'audio'
-      : 'file';
 ---
 
 <Layout title={`${base}${ext}`}>
@@ -43,7 +58,7 @@ const kind = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.avif'].include
       </div>
 
       <div class="media-view">
-        {kind === 'image' && <img src={src} alt={base} />}
+        {kind === 'image' && <img src={src} alt={base} width={size?.width} height={size?.height} />}
         {kind === 'video' && <video src={src} controls />}
         {kind === 'audio' && <audio src={src} controls />}
         {kind === 'file' && (

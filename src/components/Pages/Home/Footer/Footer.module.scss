@@ -29,6 +29,9 @@
     pointer-events: none;
 
     img {
+      // width: auto keeps the width attribute from setting it; the
+      // attributes only give the shape.
+      width: auto;
       height: 100vh;
       object-fit: cover;
     }

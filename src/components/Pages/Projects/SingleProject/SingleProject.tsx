@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import styles from './SingleProject.module.scss'
-import type { ProjectType } from '../../../../assets/data/projects'
+import {
+  PROJECT_IMAGE_SIZE,
+  type ProjectType,
+} from '../../../../assets/data/projects'
 import { MoveRight, SquareArrowOutUpRight } from 'lucide-react'
 import { getNextProjectLink } from '../../../../util/getNextProjectLink'
 
@@ -17,6 +20,8 @@ const SingleProject = ({ project }: { project: ProjectType }) => {
                 key={imgIndex}
                 src={image}
                 alt={`${project.title} image ${imgIndex + 1}`}
+                width={PROJECT_IMAGE_SIZE}
+                height={PROJECT_IMAGE_SIZE}
               />
             </div>
           ))}

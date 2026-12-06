@@ -19,6 +19,18 @@ node_ok=$(node -p 'const [a, b] = process.versions.node.split(".").map(Number); 
 echo "building..."
 log=$(npm run build 2>&1) || { echo "$log" | tail -20; fail "build"; exit 1; }
 pass "build: $(echo "$log" | grep -o '[0-9]* page(s) built')"
+# Project <img> tags share one square width and height (PROJECT_IMAGE_SIZE).
+notsquare=$(node --input-type=module -e '
+import fs from "node:fs";
+import { imageMetadata } from "astro/assets/utils";
+const dir = "public/images/projects";
+for (const p of fs.readdirSync(dir))
+  for (const f of fs.readdirSync(`${dir}/${p}`).filter((f) => f.endsWith(".webp"))) {
+    const { width, height } = await imageMetadata(fs.readFileSync(`${dir}/${p}/${f}`));
+    if (width !== height) console.log(`${p}/${f} ${width}x${height}`);
+  }
+' 2>&1)
+[ -z "$notsquare" ] && pass "project images are square" || fail "project images not square: $notsquare"
 grep -qE '\[WARN\]|DEPRECATION WARNING' <<<"$log" && fail "build warnings: $(echo "$log" | grep -cE '\[WARN\]|DEPRECATION WARNING')" || pass "no build warnings"
 
 # --ignore-lock runs a private server in the foreground. Without it, astro 7
