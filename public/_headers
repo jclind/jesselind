@@ -1,0 +1,4 @@
+# Font files keep their names, so a replaced font needs a new file name or
+# visitors keep the old one for up to a year. See src/styles/_fonts.scss.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

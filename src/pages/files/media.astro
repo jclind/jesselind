@@ -37,7 +37,7 @@ const pageLinks: FileLinkType[] = []
 const fileLinks = [...assetLinks, ...pageLinks]
 ---
 
-<Layout title="media/">
+<Layout title="media/" preloadFonts={[200, 400]}>
   <DefaultFileList
     navLinks={navLinks}
     fileLinks={fileLinks}

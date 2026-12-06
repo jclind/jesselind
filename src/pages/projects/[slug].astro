@@ -23,6 +23,6 @@ export function getStaticPaths() {
 const { project } = Astro.props;
 ---
 
-<Layout title={project.title}>
+<Layout title={project.title} preloadFonts={[200, 500]}>
   <SingleProject project={project} />
 </Layout>
