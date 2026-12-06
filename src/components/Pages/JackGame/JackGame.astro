@@ -122,9 +122,18 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
 </div>
 
 <script>
-  import { Vm } from '../../../lib/n2t-sim/vm/vm.js';
-  import { VM } from '../../../lib/n2t-sim/languages/vm.js';
-  import { isErr } from '@davidsouther/jiffies/lib/esm/result.js';
+  // The simulator is about 160 KB, so it loads on first use rather than with
+  // the page. Phones and tablets never get that far (see main), so they never
+  // download it.
+  let simulator: Promise<any> | null = null;
+  function loadSimulator() {
+    simulator ??= Promise.all([
+      import('../../../lib/n2t-sim/vm/vm.js'),
+      import('../../../lib/n2t-sim/languages/vm.js'),
+      import('@davidsouther/jiffies/lib/esm/result.js'),
+    ]).then(([vm, lang, result]) => ({ Vm: vm.Vm, VM: lang.VM, isErr: result.isErr }));
+    return simulator;
+  }
 
   const WIDTH = 512;
   const HEIGHT = 256;
@@ -192,23 +201,40 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
 
   async function loadVm(): Promise<any | null> {
     let manifest: string[];
+    let sim: any;
     try {
-      manifest = await fetch('/game/files.json').then((r) => {
-        if (!r.ok) throw new Error(`files.json -> ${r.status}`);
-        return r.json();
-      });
+      [manifest, sim] = await Promise.all([
+        fetch('/game/files.json').then((r) => {
+          if (!r.ok) throw new Error(`files.json -> ${r.status}`);
+          return r.json();
+        }),
+        loadSimulator(),
+      ]);
     } catch (err) {
-      setStatus(`Could not load /game/files.json: ${err}`, true);
+      setStatus(`Could not load the game: ${err}`, true);
+      return null;
+    }
+    const { Vm, VM, isErr } = sim;
+
+    // Fetch every file at once, then parse in manifest order.
+    let texts: string[];
+    try {
+      texts = await Promise.all(
+        manifest.map((name) =>
+          fetch(`/game/${name}`).then((r) => {
+            if (!r.ok) throw new Error(`${name} -> ${r.status}`);
+            return r.text();
+          })
+        )
+      );
+    } catch (err) {
+      setStatus(`Could not load the game files: ${err}`, true);
       return null;
     }
 
     const files: { name: string; instructions: any[] }[] = [];
-    for (const name of manifest) {
-      const text = await fetch(`/game/${name}`).then((r) => {
-        if (!r.ok) throw new Error(`${name} -> ${r.status}`);
-        return r.text();
-      });
-      const parsed: any = VM.parse(text);
+    for (const [i, name] of manifest.entries()) {
+      const parsed: any = VM.parse(texts[i]);
       if (isErr(parsed)) {
         setStatus(`Parse error in ${name}: ${parsed.err?.message ?? parsed.err}`, true);
         return null;
@@ -229,6 +255,10 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   let vm: any = null;
   let halted = false;
   let loopActive = false; // guards against stacking multiple rAF loops
+  // Whether any of the canvas is on screen. The loop stops while it isn't and
+  // picks up where it left off when it scrolls back. A pending Sys.wait still
+  // finishes in the meantime, which only means the next frame starts released.
+  let onScreen = true;
 
   function frame() {
     if (vm) {
@@ -239,13 +269,18 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
             halted = true;
             break;
           }
+          // Blocked on Sys.wait or a key read. Every release comes from a timer,
+          // a promise, or the next animation frame, none of which can run until
+          // this loop returns, so any more steps this frame would be no-ops.
+          if (vm.os.sys.blocked) break;
         }
       }
       render(vm);
     }
-    // Keep looping while there's a live, un-halted program. A halted program
-    // stops the loop; restart() revives it via ensureLoop().
-    if (vm && !halted) {
+    // Keep looping while there's a live, un-halted program on screen. A halted
+    // program stops the loop; restart() revives it via ensureLoop(), and so
+    // does the canvas scrolling back into view.
+    if (vm && !halted && onScreen) {
       requestAnimationFrame(frame);
     } else {
       loopActive = false;
@@ -279,8 +314,8 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   function main() {
     // The game needs a physical keyboard. CSS (see the media query) hides the
     // game and shows a "desktop only" notice on small / touch screens; here we
-    // just match the same condition to skip running the VM so we don't burn CPU
-    // on a hidden game. The width clause catches phones/tablets that report an
+    // match the same condition to skip loading and running the VM for a hidden
+    // game. The width clause catches phones/tablets that report an
     // unexpected pointer/hover (e.g. iPadOS reporting as desktop).
     const noKeyboard = window.matchMedia(
       '(hover: none) and (pointer: coarse), (max-width: 768px)'
@@ -299,6 +334,11 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     canvas.addEventListener('keyup', () => vm?.Keyboard.set(0, 0));
     // Clear held keys if focus leaves the canvas (avoids "stuck" movement).
     canvas.addEventListener('blur', () => vm?.Keyboard.set(0, 0));
+
+    new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      if (onScreen && vm && !halted) ensureLoop();
+    }).observe(canvas);
 
     start();
   }
