@@ -19,7 +19,7 @@ node_ok=$(node -p 'const [a, b] = process.versions.node.split(".").map(Number); 
 echo "building..."
 log=$(npm run build 2>&1) || { echo "$log" | tail -20; fail "build"; exit 1; }
 pass "build: $(echo "$log" | grep -o '[0-9]* page(s) built')"
-echo "$log" | grep -qE '\[WARN\]|DEPRECATION WARNING' && fail "build warnings: $(echo "$log" | grep -cE '\[WARN\]|DEPRECATION WARNING')" || pass "no build warnings"
+grep -qE '\[WARN\]|DEPRECATION WARNING' <<<"$log" && fail "build warnings: $(echo "$log" | grep -cE '\[WARN\]|DEPRECATION WARNING')" || pass "no build warnings"
 
 # --ignore-lock runs a private server in the foreground. Without it, astro 7
 # reuses (and `preview stop` would kill) any background preview already running.
@@ -38,8 +38,11 @@ done
 urls=$(curl -s "$BASE/sitemap-0.xml" | grep -o '<loc>' | wc -l | tr -d ' ')
 [ "$urls" -ge 20 ] && pass "sitemap has $urls URLs" || fail "sitemap has $urls URLs, expected 20+"
 
-curl -s "$BASE/" | grep -q 'const GOOGLE_ANALYTICS_ID = "G-' && pass "GA ID defined in page" || fail "GA ID missing from page"
-curl -s "$BASE/" | grep -q '<astro-island' && pass "React islands present" || fail "no React islands on /"
+# Fetch once and grep the copy. With pipefail, `curl | grep -q` fails whenever
+# grep exits on an early match and curl dies writing the rest (exit 23).
+home=$(curl -s "$BASE/")
+grep -q 'const GOOGLE_ANALYTICS_ID = "G-' <<<"$home" && pass "GA ID defined in page" || fail "GA ID missing from page"
+grep -q '<astro-island' <<<"$home" && pass "React islands present" || fail "no React islands on /"
 
 echo
 [ "$fails" -eq 0 ] && echo "all checks passed" || { echo "$fails check(s) failed"; exit 1; }
