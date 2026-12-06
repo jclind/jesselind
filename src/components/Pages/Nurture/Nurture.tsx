@@ -21,16 +21,15 @@ const Nurture = () => {
         <img src='/images/nurture/clouds.webp' alt='clouds and blue sky' />
       </div> */}
       <div className={styles.cloudImages}>
-        <img src='/images/nurture/clouds1.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds2.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds3.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds4.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds5.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds6.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds7.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds8.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds9.webp' alt='clouds and blue sky' />
-        <img src='/images/nurture/clouds10.webp' alt='clouds and blue sky' />
+        {Array.from({ length: 10 }, (_, i) => (
+          <img
+            key={i}
+            src={`/images/nurture/clouds${i + 1}.webp`}
+            alt='clouds and blue sky'
+            width={234}
+            height={700}
+          />
+        ))}
       </div>
     </div>
   )

@@ -61,6 +61,10 @@
     gap: 4px;
 
     img {
+      // Both auto, so the strip still stretches the images to its height and
+      // the width and height attributes only give the shape.
+      width: auto;
+      height: auto;
       flex: 1;
       object-fit: cover;
       transition: all 0.8s ease-in-out !important;
