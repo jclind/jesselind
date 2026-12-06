@@ -1,4 +1,4 @@
-import { Err, isErr, Ok, } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Err, isErr, Ok, } from "../vendor/jiffies/result.js";
 import { RAM } from "../cpu/memory.js";
 export const SP = 0;
 export const LCL = 1;

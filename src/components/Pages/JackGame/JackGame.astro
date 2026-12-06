@@ -130,7 +130,7 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     simulator ??= Promise.all([
       import('../../../lib/n2t-sim/vm/vm.js'),
       import('../../../lib/n2t-sim/languages/vm.js'),
-      import('@davidsouther/jiffies/lib/esm/result.js'),
+      import('../../../lib/n2t-sim/vendor/jiffies/result.js'),
     ]).then(([vm, lang, result]) => ({ Vm: vm.Vm, VM: lang.VM, isErr: result.isErr }));
     return simulator;
   }

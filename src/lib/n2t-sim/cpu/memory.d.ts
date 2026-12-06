@@ -1,4 +1,4 @@
-import { FileSystem } from "@davidsouther/jiffies/lib/esm/fs.js";
+import { FileSystem } from "../vendor/jiffies/fs.js";
 export declare const FORMATS: string[];
 export type Format = (typeof FORMATS)[number];
 export declare const SCREEN_OFFSET = 16384;

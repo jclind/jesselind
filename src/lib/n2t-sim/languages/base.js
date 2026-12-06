@@ -1,4 +1,4 @@
-import { Err, Ok } from "@davidsouther/jiffies/lib/esm/result.js";
+import { Err, Ok } from "../vendor/jiffies/result.js";
 import { grammar, } from "ohm-js";
 import { int2, int10, int16 } from "../util/twos.js";
 import baseGrammar from "./grammars/base.ohm.js";
