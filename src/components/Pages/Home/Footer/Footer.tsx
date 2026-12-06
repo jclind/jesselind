@@ -19,10 +19,17 @@ const Footer = () => {
     const touch = window.matchMedia('(hover: none)')
     const timeline = CSS.supports('animation-timeline: view()')
 
+    // Measuring the footer forces a layout, so skip it while the footer is
+    // more than a screen away. The margin gives the observer, which reports
+    // a frame late, time to turn the work back on before the image shows.
+    // Scroll and resize already fire at most once a frame, so there's
+    // nothing left to batch.
+    let near = false
+
     const handleScroll = () => {
       const footer = footerRef.current
       const bg = bgImageRef.current
-      if (!footer || !bg) return
+      if (!near || !footer || !bg) return
       if (timeline && touch.matches) {
         bg.style.transform = ''
         return
@@ -49,12 +56,21 @@ const Footer = () => {
       bg.style.transform = `translate(-50%, ${centerY - rect.height / 2}px)`
     }
 
-    window.addEventListener('scroll', handleScroll)
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        near = entry.isIntersecting
+        handleScroll()
+      },
+      { rootMargin: '100% 0px' }
+    )
+    if (footerRef.current) observer.observe(footerRef.current)
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
     window.addEventListener('resize', handleScroll)
     touch.addEventListener('change', handleScroll)
-    handleScroll() // run on mount
 
     return () => {
+      observer.disconnect()
       window.removeEventListener('scroll', handleScroll)
       window.removeEventListener('resize', handleScroll)
       touch.removeEventListener('change', handleScroll)

@@ -20,9 +20,11 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
   const [progress, setProgress] = useState(0)
   const [isAnimating, setIsAnimating] = useState(true)
   const [currentSegment, setCurrentSegment] = useState(0)
+  const [visible, setVisible] = useState(true)
 
   const lineState = getLineState(points, currentSegment, progress)
   const totalSegments = points.length - 1
+  const hasPoints = points.length > 1
 
   useEffect(() => {
     // Generate points when the component mounts
@@ -35,10 +37,25 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
     )
     setPoints(initialPoints)
     setIsAnimating(true) // Start animation
+  }, [])
 
-    if (initialPoints.length === 0) return
+  // A hidden tab stops animation frames on its own but still runs intervals.
+  // The nurture page is one screen tall, so the figure is never scrolled out
+  // of view and the tab is the only thing that hides it.
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden)
+    update()
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
 
-    const interval = setInterval(() => {
+  // Moves every point that has a motion function. This is the rotation that
+  // keeps going after the drawing finishes, so it pauses only while the tab
+  // is hidden. The motion functions read the clock, so on return each point
+  // jumps to where it would have been.
+  useEffect(() => {
+    if (!hasPoints || !visible) return
+    const tick = () =>
       setPoints(prevPoints =>
         prevPoints.map((p, i) => {
           const motion = motionFnsRef.current[i]
@@ -48,9 +65,10 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
           return p
         })
       )
-    }, 80)
+    tick()
+    const interval = setInterval(tick, 80)
     return () => clearInterval(interval)
-  }, [])
+  }, [hasPoints, visible])
 
   useEffect(() => {
     if (points.length <= 0) return
@@ -62,6 +80,7 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
     if (isAnimating && points.length > 1) {
       const segmentDuration = getCurrentSegmentDuration(points, currentSegment)
       const startTime = Date.now()
+      let frame = 0
 
       const animate = () => {
         const elapsed = Date.now() - startTime
@@ -81,11 +100,12 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
           setIsAnimating(false)
         } else {
           setProgress(Math.min(totalProgress, 1))
-          requestAnimationFrame(animate)
+          frame = requestAnimationFrame(animate)
         }
       }
 
       animate()
+      return () => cancelAnimationFrame(frame)
     }
   }, [isAnimating, currentSegment, totalSegments])
   if (!lineState?.completedSegments) return null
