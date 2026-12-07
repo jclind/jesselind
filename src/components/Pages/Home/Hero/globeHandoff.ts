@@ -37,9 +37,12 @@ export type Handoff = { lon: number; t: number; to: GlobeTarget }
 
 type WithHandoff = Window & { __globeHandoff?: Handoff | null }
 
+/** The part of a view transition this file uses; the repo's TypeScript has no DOM type for it. */
+type PageTransition = { skipTransition: () => void }
+
 /** `pageswap`, with the parts TypeScript's DOM types don't have yet. */
 export type SwapEvent = Event & {
-  viewTransition?: ViewTransition | null
+  viewTransition?: PageTransition | null
   activation?: { entry?: { url?: string } | null } | null
 }
 
