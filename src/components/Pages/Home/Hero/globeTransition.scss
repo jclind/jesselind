@@ -41,13 +41,16 @@ $ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 // The big globe's snapshot is sharp and the icon's is 52px, so the big one
 // carries the shrink and hands over once the ease has brought the group close
-// to the icon's own size, where the icon isn't being blown up.
+// to the icon's own size: by 280ms it is 1.6 times the icon, by 440ms within
+// 5%. Starting at 180ms, the icon came in blown up three times over, blurred.
+// Both globes hold still meanwhile (whenLanded in globeHandoff.ts), so the
+// two line up exactly through the crossfade.
 ::view-transition-old(travel-globe) {
-  animation: globe-vt-out 160ms linear 220ms both;
+  animation: globe-vt-out 120ms linear 320ms both;
 }
 
 ::view-transition-new(travel-globe) {
-  animation: globe-vt-in 160ms linear 180ms both;
+  animation: globe-vt-in 120ms linear 280ms both;
 }
 
 // The travel page goes first and the home page comes in while the globe is

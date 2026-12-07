@@ -8,6 +8,7 @@ import {
   type SwapEvent,
   globeDrawn,
   takeHandoff,
+  whenLanded,
   writeHandoff,
 } from './globeHandoff'
 
@@ -71,6 +72,18 @@ const WireframeGlobe = () => {
     let idle = 0
     /** A rotation handed back from the travel page, until the globe exists. */
     let handed: number | null = null
+    let unland = () => {}
+
+    // Still until the transition back has landed, so the icon lines up with
+    // the travel globe's frozen snapshot as the two crossfade.
+    const freeze = () => {
+      if (!globe) return
+      globe.hold(true)
+      unland()
+      unland = whenLanded(() => globe?.hold(false))
+      // For checking the hand-off from outside, like the travel globe's.
+      canvasRef.current?.setAttribute('data-start-lon', globe.lon().toFixed(2))
+    }
 
     const start = () => {
       if (loading) return
@@ -89,7 +102,10 @@ const WireframeGlobe = () => {
           if (cancelled || !canvasRef.current) return
           globe = mountMiniGlobe(canvasRef.current, data, handed ?? undefined)
           if (!globe) return
-          if (handed !== null) setInstant(true)
+          if (handed !== null) {
+            freeze()
+            setInstant(true)
+          }
           setReady(true)
         })
         // The wire is a complete icon on its own; a failed load keeps it, and
@@ -103,6 +119,7 @@ const WireframeGlobe = () => {
       handed = lon
       if (globe) {
         globe.setLon(lon)
+        freeze()
         globeDrawn()
       } else start()
     }
@@ -135,21 +152,39 @@ const WireframeGlobe = () => {
     window.addEventListener('pageswap', onSwap)
 
     // After load, not at hydration: the globe is decoration, and the hero's
-    // logo and images get the network first.
+    // logo and images get the network first. And only once the icon is on
+    // screen, so a reader who never scrolls back up to it never fetches it.
+    // A hand-off loads at once instead, since a transition is waiting on it.
+    let idleDone = false
+    let inView = false
+    const maybeStart = () => {
+      if (idleDone && inView) start()
+    }
+    const io = new IntersectionObserver(entries => {
+      inView = entries[entries.length - 1].isIntersecting
+      maybeStart()
+    })
     const schedule = () => {
+      const done = () => {
+        idleDone = true
+        maybeStart()
+      }
       // Safari has no requestIdleCallback.
       idle =
         typeof requestIdleCallback === 'function'
-          ? requestIdleCallback(start, { timeout: 2000 })
-          : window.setTimeout(start, 200)
+          ? requestIdleCallback(done, { timeout: 2000 })
+          : window.setTimeout(done, 200)
     }
     if (!arrival) {
+      if (canvasRef.current) io.observe(canvasRef.current)
       if (document.readyState === 'complete') schedule()
       else window.addEventListener('load', schedule, { once: true })
     }
 
     return () => {
       cancelled = true
+      io.disconnect()
+      unland()
       window.removeEventListener('load', schedule)
       window.removeEventListener(GLOBE_HANDOFF, onHandoff)
       window.removeEventListener('pageswap', onSwap)

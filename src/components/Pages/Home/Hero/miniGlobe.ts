@@ -50,6 +50,11 @@ export type MiniGlobe = {
   lon: () => number
   /** Jumps to a longitude and draws it at once, for a hand-off back. */
   setLon: (lon: number) => void
+  /**
+   * Stops the turn dead while true; false eases it back up to speed. For the
+   * length of the transition back (see whenLanded in globeHandoff.ts).
+   */
+  hold: (on: boolean) => void
 }
 
 /** `lon` starts the turn somewhere other than HOME, for a hand-off. */
@@ -138,6 +143,7 @@ export const mountMiniGlobe = (
     light: 0,
     hover: anchor?.matches(':hover') ?? false,
     onScreen: true,
+    held: false,
     raf: 0,
     last: 0,
   }
@@ -180,7 +186,7 @@ export const mountMiniGlobe = (
     ctx.setTransform(1, 0, 0, 1, 0, 0)
   }
 
-  const turning = () => !reduced.matches && state.onScreen && !document.hidden
+  const turning = () => !reduced.matches && state.onScreen && !document.hidden && !state.held
 
   const tick = (now: number) => {
     const dt = state.last ? Math.min(now - state.last, 100) : 16
@@ -262,6 +268,11 @@ export const mountMiniGlobe = (
     setLon: (next: number) => {
       state.lon = next
       draw()
+    },
+    hold: (on: boolean) => {
+      state.held = on
+      if (on) state.speed = 0
+      wake()
     },
   }
 }

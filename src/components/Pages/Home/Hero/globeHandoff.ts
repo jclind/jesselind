@@ -29,13 +29,15 @@ export const HOME_LON = -38
 export const GLOBE_DRAWN = 'globe-drawn'
 /** Fired when a page restored from the back-forward cache is handed a rotation. */
 export const GLOBE_HANDOFF = 'globe-handoff'
+/** Fired once the transition that brought a hand-off has finished. */
+export const GLOBE_LANDED = 'globe-landed'
 
 const KEY = 'globe-handoff'
 
 export type GlobeTarget = 'travel' | 'home'
 export type Handoff = { lon: number; t: number; to: GlobeTarget }
 
-type WithHandoff = Window & { __globeHandoff?: Handoff | null }
+type WithHandoff = Window & { __globeHandoff?: Handoff | null; __globeLanded?: boolean }
 
 /** The part of a view transition this file uses; the repo's TypeScript has no DOM type for it. */
 type PageTransition = { skipTransition: () => void }
@@ -54,12 +56,42 @@ export const writeHandoff = (to: GlobeTarget, lon: number) => {
   }
 }
 
-/** The hand-off the inline script set aside on arrival, taken once. */
+/** -180 to 180, the way both globes keep longitude. */
+const wrapLon = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180
+
+/**
+ * The hand-off the inline script set aside on arrival, taken once. The script
+ * has already checked it, age included, when it read it from storage; this
+ * checks the shape again, since anything could have set the global.
+ */
 export const takeHandoff = (): Handoff | null => {
   const w = window as WithHandoff
   const h = w.__globeHandoff ?? null
   w.__globeHandoff = null
-  return h
+  if (!h || typeof h.lon !== 'number' || !Number.isFinite(h.lon)) return null
+  if (typeof h.t !== 'number' || !Number.isFinite(h.t)) return null
+  return { ...h, lon: wrapLon(h.lon) }
+}
+
+/**
+ * Runs `then` once the transition that brought a hand-off has finished, or
+ * straight away when none is running. Returns a function that cancels it.
+ *
+ * Each globe holds still for the length of the transition and starts turning
+ * from here. The other page's globe is a snapshot taken at the click, frozen,
+ * and for part of the transition the two are drawn over each other: if the
+ * live one kept turning, the two would drift apart by a couple of degrees and
+ * the crossfade would show a doubled, shifting globe. Still, the travel globe
+ * also stops redrawing its whole SVG on every frame of the animation.
+ */
+export const whenLanded = (then: () => void) => {
+  if ((window as WithHandoff).__globeLanded !== false) {
+    then()
+    return () => {}
+  }
+  const on = () => then()
+  window.addEventListener(GLOBE_LANDED, on, { once: true })
+  return () => window.removeEventListener(GLOBE_LANDED, on)
 }
 
 /** Says the globe has drawn, which ends the hold. */
@@ -74,22 +106,30 @@ export const globeDrawn = () => window.dispatchEvent(new Event(GLOBE_DRAWN))
  * `pagereveal` takes the hand-off there and tells the mounted globe. A
  * prerendered page parses before the click has written anything, so it waits
  * for `pagereveal` the same way.
+ *
+ * `__globeLanded` is false from a hand-off until its transition finishes (see
+ * whenLanded). Without `pagereveal` there is no cross-document transition to
+ * wait for, and a timeout lets go regardless, so a globe can't stay frozen.
  */
 export const handoffScript = (to: GlobeTarget) =>
   `(function(){
-var d=document.documentElement,T=${JSON.stringify(to)},linked=function(){return /[?&]country=/.test(location.search)};
+var w=window,d=document.documentElement,T=${JSON.stringify(to)},linked=function(){return /[?&]country=/.test(location.search)};
 function go(){d.setAttribute('data-globe-go','')}
-function take(){try{var s=sessionStorage.getItem(${JSON.stringify(KEY)});if(!s)return null;sessionStorage.removeItem(${JSON.stringify(KEY)});var h=JSON.parse(s);return h.to===T&&Date.now()-h.t<3000&&!linked()?h:null}catch(e){return null}}
+function land(){if(w.__globeLanded===false){w.__globeLanded=true;dispatchEvent(new Event(${JSON.stringify(GLOBE_LANDED)}))}}
+function wait(vt){w.__globeLanded=false;setTimeout(land,3000);if(vt)vt.finished.then(land,land)}
+function take(){try{var s=sessionStorage.getItem(${JSON.stringify(KEY)});if(!s)return null;sessionStorage.removeItem(${JSON.stringify(KEY)});var h=JSON.parse(s),a=Date.now()-h.t;
+if(!h||h.to!==T||typeof h.lon!=='number'||!isFinite(h.lon)||typeof h.t!=='number'||!(a>=0&&a<3000)||linked())return null;
+h.lon=((h.lon+180)%360+360)%360-180;return h}catch(e){return null}}
 addEventListener(${JSON.stringify(GLOBE_DRAWN)},go);
 var h=document.prerendering?null:take();
-if(h){window.__globeHandoff=h;setTimeout(go,1500)}else go();
+if(h){w.__globeHandoff=h;setTimeout(go,1500);if('onpagereveal' in w)wait()}else go();
 addEventListener('pagereveal',function(e){
 var vt=e.viewTransition;
-if(h){h=null;if(!vt)go();return}
+if(h){h=null;if(vt)vt.finished.then(land,land);else{go();land()}return}
 if(!vt)return;
 var b=take();
 if(!b){if(linked())vt.skipTransition();return}
-d.removeAttribute('data-globe-go');window.__globeHandoff=b;setTimeout(go,1500);
+d.removeAttribute('data-globe-go');w.__globeHandoff=b;setTimeout(go,1500);wait(vt);
 dispatchEvent(new Event(${JSON.stringify(GLOBE_HANDOFF)}));
 });
 })()`
