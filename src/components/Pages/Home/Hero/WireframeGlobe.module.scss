@@ -17,6 +17,10 @@
   animation: meridian_spin 12s linear infinite;
 }
 
+.paused .meridian {
+  animation-play-state: paused;
+}
+
 // rx traces the projected width of a meridian rotating at a constant rate.
 @keyframes meridian_spin {
   0% {
