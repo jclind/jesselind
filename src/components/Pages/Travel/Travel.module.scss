@@ -375,7 +375,11 @@ $control: 32px;
 }
 
 .pin {
+  // Placed by transform, which the engine rewrites every frame the camera
+  // moves without a layout.
   position: absolute;
+  left: 0;
+  top: 0;
   width: 0;
   height: 0;
   pointer-events: auto;

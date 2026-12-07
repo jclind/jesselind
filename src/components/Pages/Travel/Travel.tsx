@@ -52,6 +52,13 @@ const warm = (country: TravelCountryType) => {
 
 /** How long the world shows before a linked country flies in. */
 const LINK_HOLD_MS = 450
+/**
+ * How long a hover or focus rests on a country before its detail file is
+ * fetched. Sweeping the pointer across the index fetched every country it
+ * crossed, the US's 92 KB among them. A click doesn't wait: the globe fetches
+ * on open, and the flight covers it.
+ */
+const WARM_DWELL_MS = 250
 /** Below this width the globe stacks between the head and the body. */
 const STACKED = '(max-width: 992px)'
 
@@ -69,14 +76,17 @@ const Travel = () => {
   const [activeState, setActiveState] = useState<string | null>(null)
   const pushedRef = useRef(false)
   const flightRef = useRef<number | undefined>(undefined)
+  const warmRef = useRef<number | undefined>(undefined)
   const openerRef = useRef<string | null>(null)
   const globeRef = useRef<HTMLDivElement>(null)
 
   const activate = useCallback((id: string | null) => {
     setHoverId(id)
+    clearTimeout(warmRef.current)
     const country = id && travelCountries.find(c => c.id === id)
-    if (country) warm(country)
+    if (country) warmRef.current = window.setTimeout(() => warm(country), WARM_DWELL_MS)
   }, [])
+  useEffect(() => () => clearTimeout(warmRef.current), [])
 
   const show = useCallback((id: string) => {
     clearTimeout(flightRef.current)
@@ -140,6 +150,10 @@ const Travel = () => {
   }, [])
 
   const close = useCallback(() => {
+    // A linked load still in its hold would otherwise fly into the country
+    // it named after the visitor had closed it.
+    clearTimeout(flightRef.current)
+    setHeldId(null)
     if (pushedRef.current) {
       pushedRef.current = false
       window.history.back()

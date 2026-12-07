@@ -293,12 +293,12 @@ type Engine = {
   /** How strong each country's pulse is, 0 to 1, and when it started. */
   pulse: number[]
   pulseStart: number[]
-  /** The open country, so a new trip reframes instead of reopening. */
+  /** The open country, so a new trip keeps the camera instead of reopening. */
   openId: string | null
   /**
-   * The camera the detail layer (50m shape, pins, routes) was drawn for.
-   * While the camera reframes for a new trip, the layer is moved and scaled
-   * to follow it instead of being thrown away and redrawn.
+   * The camera the detail layer (50m shape, pins, routes) was last laid out
+   * for by React. Null until a country's detail is drawn, which is what
+   * tells the frame to project the layer at all.
    */
   detailCam: Settled | null
   /**
@@ -316,6 +316,14 @@ type Engine = {
   dirty: boolean
   /** The camera has landed on the open country, so input is live. */
   landed: boolean
+  /**
+   * What to do once the camera comes to rest on the open country: draw its
+   * detail and let the route play. Kept apart from any one flight, so a
+   * flight replaced on the way (a snap back, a refit) still lands.
+   */
+  landing: (() => void) | null
+  /** Off screen or in a hidden tab, so the loop stops drawing. */
+  hidden: boolean
   /** The open country's states, by id, and which one is hovered. */
   states: Map<string, GeoJSON.Feature>
   activeState: string | null
@@ -384,7 +392,22 @@ const Globe = ({
   const callbacks = useRef({ onSelect })
   callbacks.current = { onSelect }
 
-  const [settled, setSettled] = useState<Settled | null>(null)
+  const [settled, setSettledState] = useState<Settled | null>(null)
+  const settledRef = useRef<Settled | null>(null)
+  /** Sets the camera the detail is drawn for, skipping a repeat of the last. */
+  const setSettledAt = (cam: Cam, w: number, h: number) => {
+    const last = settledRef.current
+    if (last && last.lon === cam.lon && last.lat === cam.lat && last.k === cam.k && last.w === w && last.h === h) {
+      return
+    }
+    const next = { lon: cam.lon, lat: cam.lat, k: cam.k, w, h }
+    settledRef.current = next
+    setSettledState(next)
+  }
+  const clearSettled = () => {
+    settledRef.current = null
+    setSettledState(null)
+  }
   /** The trip the camera has landed on, so the route draws only once it has. */
   const [landed, setLanded] = useState<string | null>(null)
   const [geometry, setGeometry] = useState<GeoJSON.Geometry | null>(null)
@@ -408,10 +431,21 @@ const Globe = ({
     // it. Nothing else reads the address here.
     const still = new URLSearchParams(window.location.search).has('still')
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    // Drawing clips to the box plus a gutter, so a zoomed US writes the
+    // states on screen instead of all fifty (475k path characters a frame
+    // down to about 13k). Framing and lost() measure on an unclipped copy,
+    // since a clipped bounds would read as the country fitting.
     const projection = geoOrthographic().clipAngle(90)
-    const path = geoPath(projection)
-    /** d3's own resampling, for the world layers. */
-    const WORLD_PRECISION = projection.precision()
+    const path = geoPath(projection).digits(2)
+    const measuring = geoOrthographic().clipAngle(90)
+    const measure = geoPath(measuring)
+    const GUTTER = 16
+    /**
+     * Resampling for the world layers, in pixels. d3's default is 0.7; at 1
+     * the turn costs about a sixth less and no edge moves by a visible amount.
+     */
+    const WORLD_PRECISION = 1
+    projection.precision(WORLD_PRECISION)
     /**
      * The detail layer's: fine at rest, the same as the first draw, and
      * coarser while the camera moves so 50 states still project in a frame.
@@ -445,6 +479,8 @@ const Globe = ({
       zoom: null,
       dirty: false,
       landed: false,
+      landing: null,
+      hidden: false,
       states: new Map(),
       activeState: null,
       stateLift: new Map(),
@@ -477,12 +513,48 @@ const Globe = ({
       return i >= 0 && facingNow(VISITED[i].centre) ? i : -1
     }
 
-    /** Points the shared projection at a camera. */
-    const aim = (cam: Cam) =>
-      projection
+    /**
+     * Points the drawing projection at a camera. The viewport clip only goes
+     * on once the sphere is bigger than the box: while the whole globe fits
+     * it cuts nothing and costs every point a test.
+     */
+    let clipped = false
+    const aim = (cam: Cam) => {
+      const { w, h } = engine
+      const radius = radiusFor(w, h) * cam.k
+      const clip = radius > w / 2 || radius > h / 2
+      if (clip !== clipped) {
+        clipped = clip
+        projection.clipExtent(
+          clip
+            ? [
+                [-GUTTER, -GUTTER],
+                [w + GUTTER, h + GUTTER],
+              ]
+            : null
+        )
+      }
+      return projection
+        .rotate([-cam.lon, -cam.lat])
+        .scale(radius)
+        .translate([w / 2, h / 2])
+    }
+    /** The same for the unclipped one that measures. */
+    const aimMeasure = (cam: Cam) =>
+      measuring
         .rotate([-cam.lon, -cam.lat])
         .scale(radiusFor(engine.w, engine.h) * cam.k)
         .translate([engine.w / 2, engine.h / 2])
+
+    // What each layer was last drawn for, so a frame only writes what changed.
+    // A settled ping, for one, moves nothing but its own stroke.
+    let worldKey = ''
+    let worldBorders: GeoJSON.MultiLineString | null = null
+    let sphereKey = ''
+    let ringKey = ''
+    let zShown = ''
+    let statesUp: string | null = null
+    const raisedFor = new WeakMap<SVGGElement, string>()
 
     /** The state that should be raised: hovered, in a landed US view. */
     const stateTarget = () =>
@@ -495,22 +567,35 @@ const Globe = ({
      * and right of a light at the upper left. `a` is how far up it is, `p`
      * the ping's strength and `t` the ms since the ping started.
      */
-    const drawRaised = (g: SVGGElement, shape: GeoPermissibleObjects, a: number, p: number, t: number) => {
+    const drawRaised = (
+      g: SVGGElement,
+      shape: GeoPermissibleObjects,
+      shapeKey: string,
+      a: number,
+      p: number,
+      t: number
+    ) => {
       const [shadow, ping, top] = Array.from(g.children) as SVGPathElement[]
-      const radius = projection.scale()
-      shadow.setAttribute('d', path(shape) ?? '')
-      shadow.setAttribute('transform', `translate(${(2.5 * a).toFixed(2)},${(3.5 * a).toFixed(2)})`)
-      shadow.style.opacity = (0.5 * a).toFixed(3)
-      projection.scale(radius * (1 + LIFT * a))
-      const raised = path(shape) ?? ''
-      projection.scale(radius)
-      top.setAttribute('d', raised)
-      top.style.fill = mix(0xb3, 0xff, a)
+      // The shape only changes with the camera or the rise; at rest only the
+      // ping's stroke moves.
+      const key = `${worldKey}|${shapeKey}|${a.toFixed(4)}`
+      if (raisedFor.get(g) !== key) {
+        raisedFor.set(g, key)
+        const radius = projection.scale()
+        shadow.setAttribute('d', path(shape) ?? '')
+        shadow.setAttribute('transform', `translate(${(2.5 * a).toFixed(2)},${(3.5 * a).toFixed(2)})`)
+        shadow.style.opacity = (0.5 * a).toFixed(3)
+        projection.scale(radius * (1 + LIFT * a))
+        const raised = path(shape) ?? ''
+        projection.scale(radius)
+        top.setAttribute('d', raised)
+        top.style.fill = mix(0xb3, 0xff, a)
+        ping.setAttribute('d', raised)
+      }
       if (p > 0) {
         // The top face hides the stroke's inner half, so what shows spreads
         // out evenly all round.
         const u = (t % PING_MS) / PING_MS
-        ping.setAttribute('d', raised)
         ping.style.strokeWidth = (1 + (PING_PX - 1) * (1 - (1 - u) ** 2)).toFixed(2)
         ping.style.opacity = (p * 0.6 * (1 - u)).toFixed(3)
       } else if (ping.style.opacity !== '0') {
@@ -554,28 +639,43 @@ const Globe = ({
         const p = point(pin.dataset.name)
         pin.style.visibility = p ? '' : 'hidden'
         if (!p) return
-        pin.style.left = `${p[0]}px`
-        pin.style.top = `${p[1]}px`
+        pin.style.transform = `translate(${p[0]}px,${p[1]}px)`
       })
       projection.precision(WORLD_PRECISION)
     }
 
     const draw = () => {
+      if (engine.hidden) return
       const { cam, w, h } = engine
       aim(cam)
-      sphereRef.current?.setAttribute('d', path(SPHERE) ?? '')
-      graticuleRef.current?.setAttribute('d', path(GRATICULE) ?? '')
-      bordersRef.current?.setAttribute('d', path(engine.borders) ?? '')
-      VISITED.forEach((v, i) => {
-        visitedRefs.current[i]?.setAttribute('d', path(v.geometry) ?? '')
-      })
+      const camKey = `${cam.lon}|${cam.lat}|${cam.k}|${w}|${h}`
+      if (camKey !== worldKey || engine.borders !== worldBorders) {
+        worldKey = camKey
+        worldBorders = engine.borders
+        // The sphere is a circle round the middle, so only size and zoom
+        // change it.
+        const sk = `${w}|${h}|${cam.k}`
+        if (sk !== sphereKey) {
+          sphereKey = sk
+          sphereRef.current?.setAttribute('d', path(SPHERE) ?? '')
+        }
+        graticuleRef.current?.setAttribute('d', path(GRATICULE) ?? '')
+        bordersRef.current?.setAttribute('d', path(engine.borders) ?? '')
+        VISITED.forEach((v, i) => {
+          visitedRefs.current[i]?.setAttribute('d', path(v.geometry) ?? '')
+        })
+      }
       const dc = engine.detailCam
       const z = dc
         ? 1
         : engine.kOpen > 1
           ? Math.max(0, Math.min(1, Math.log(cam.k) / Math.log(engine.kOpen)))
           : 0
-      svg.style.setProperty('--z', z.toFixed(3))
+      const zText = z.toFixed(3)
+      if (zText !== zShown) {
+        zShown = zText
+        svg.style.setProperty('--z', zText)
+      }
 
       // A hovered country rises off the surface and pings while it stays up.
       const now = performance.now()
@@ -596,6 +696,7 @@ const Globe = ({
         drawRaised(
           g,
           v.geometry,
+          v.country.id,
           smoothstep(raw),
           smoothstep(engine.pulse[i]),
           Math.max(0, now - engine.pulseStart[i])
@@ -619,19 +720,26 @@ const Globe = ({
         drawRaised(
           g,
           shape,
+          key,
           smoothstep(amount),
           smoothstep(engine.statePulse.get(key) ?? 0),
           Math.max(0, now - (engine.statePulseStart.get(key) ?? now))
         )
       })
-      detailRef.current?.querySelectorAll<SVGPathElement>('[data-state]').forEach(el => {
-        const up = (engine.stateLift.get(el.dataset.state ?? '') ?? 0) > 0
-        if (up !== el.hasAttribute('data-lifted')) el.toggleAttribute('data-lifted', up)
-      })
+      const up = raisedStates.map(([key]) => key).join()
+      const root = detailRef.current
+      const rootKey = `${up}|${root ? engine.detailKey !== '' : ''}`
+      if (rootKey !== statesUp) {
+        statesUp = rootKey
+        root?.querySelectorAll<SVGPathElement>('[data-state]').forEach(el => {
+          const lifted = (engine.stateLift.get(el.dataset.state ?? '') ?? 0) > 0
+          if (lifted !== el.hasAttribute('data-lifted')) el.toggleAttribute('data-lifted', lifted)
+        })
+      }
 
       // The detail layer is projected afresh whenever the camera has moved,
       // so it stays on the world layer's coasts through a pan, a zoom or a
-      // reframe, and at rest it matches the first draw exactly.
+      // snap back, and at rest it matches the first draw exactly.
       if (dc && engine.detail) {
         // Mid-zoom the names would sit where they were placed for another
         // scale, so they step aside until the view settles.
@@ -651,6 +759,9 @@ const Globe = ({
       }
 
       // A lit country too small to see gets a hairline ring round it.
+      const rk = `${worldKey}|${engine.lit.join()}|${z < 0.02}`
+      if (rk === ringKey) return
+      ringKey = rk
       let rings = ''
       if (z < 0.02) {
         for (const id of engine.lit) {
@@ -687,6 +798,8 @@ const Globe = ({
         engine.flight = null
         draw()
         done?.()
+        // The tick is what lands an open country.
+        kick()
         return
       }
       if (glide) {
@@ -785,7 +898,7 @@ const Globe = ({
       const home = engine.home
       if (!home) return
       engine.dirty = false
-      fly(home, () => setSettled({ ...home, w: engine.w, h: engine.h }), { duration: SNAP_MS })
+      fly(home, () => setSettledAt(engine.cam, engine.w, engine.h), { duration: SNAP_MS })
     }
     engine.snapHome = snapHome
 
@@ -800,8 +913,8 @@ const Globe = ({
       const { home, target, cam, w, h } = engine
       if (!home || !target) return false
       if (cam.k < home.k * 0.98) return true
-      aim(cam)
-      const [[x0, y0], [x1, y1]] = path.bounds(target.frame)
+      aimMeasure(cam)
+      const [[x0, y0], [x1, y1]] = measure.bounds(target.frame)
       const off = Math.max(
         Math.abs((x0 + x1) / 2 - w / 2) / (w / 4),
         Math.abs((y0 + y1) / 2 - h / 2) / (h / 4)
@@ -818,10 +931,14 @@ const Globe = ({
     /** The visitor has let go and everything has stopped: keep or snap back. */
     const settle = () => {
       if (lost()) snapHome()
-      else setSettled({ ...engine.cam, w: engine.w, h: engine.h })
+      else setSettledAt(engine.cam, engine.w, engine.h)
     }
 
     function tick(now: number) {
+      if (engine.hidden) {
+        engine.raf = 0
+        return
+      }
       const dt = Math.min(now - engine.last, 64)
       engine.last = now
       const { cam } = engine
@@ -926,7 +1043,12 @@ const Globe = ({
         !engine.zoom &&
         !engine.holds.has('drag') &&
         Math.hypot(...engine.velocity) <= 0.0005
-      if (engine.dirty && resting && engine.holds.has('open')) {
+      if (engine.landing && resting && engine.holds.has('open')) {
+        const land = engine.landing
+        engine.landing = null
+        engine.dirty = false
+        land()
+      } else if (engine.dirty && resting && engine.holds.has('open')) {
         engine.dirty = false
         settle()
       }
@@ -934,6 +1056,7 @@ const Globe = ({
       const more =
         engine.flight !== null ||
         engine.zoom !== null ||
+        engine.landing !== null ||
         Math.hypot(...engine.velocity) > 0.0005 ||
         engine.speed > 0 ||
         !stopped() ||
@@ -951,14 +1074,28 @@ const Globe = ({
       engine.w = w
       engine.h = h
       svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
-      if (engine.target && !engine.flight && engine.holds.has('open')) {
+      // The box changed, so the next aim sets a clip for its new size.
+      clipped = false
+      projection.clipExtent(null)
+      if (engine.target && engine.home && engine.holds.has('open')) {
         const cam = frameCam(engine.target, w, h)
+        const was = engine.home
         engine.kOpen = cam.k
         engine.home = cam
-        engine.zoom = null
-        engine.dirty = false
-        Object.assign(engine.cam, cam)
-        setSettled({ ...engine.cam, w, h })
+        const f = engine.flight
+        if (f) {
+          // Mid-flight, a flight to the old fit lands on the new one instead,
+          // so the country never arrives framed for a viewport that's gone.
+          if (f.to === was) {
+            f.to = cam
+            f.dLon = wrap(cam.lon - f.from.lon)
+          }
+        } else {
+          engine.zoom = null
+          engine.dirty = false
+          Object.assign(engine.cam, cam)
+          if (!engine.landing) setSettledAt(engine.cam, w, h)
+        }
       }
       draw()
     }
@@ -992,12 +1129,27 @@ const Globe = ({
     // country has no globe to shrink, so it leaves with a plain navigation.
     const inWorld = () =>
       !engine.holds.has('open') && !engine.flight && engine.cam.k < 1.001
-    /** Starts the turn where the icon was, already at full speed. */
+    /**
+     * Starts the turn where the icon was, already at full speed, or only
+     * turns to it while paused. A flight back out to the world is finished
+     * first. Returns false when the globe can't take the rotation (a country
+     * is open, or the value is junk), so the caller can skip the transition
+     * rather than let it open on one rotation and jump to another.
+     */
     const adopt = (lon: number) => {
-      if (stopped() || !inWorld()) return
-      engine.cam.lon = lon
+      if (!Number.isFinite(lon)) return false
+      const f = engine.flight
+      if (f && !engine.holds.has('open')) {
+        Object.assign(engine.cam, f.to)
+        engine.flight = null
+        f.done?.()
+      }
+      if (!inWorld()) return false
+      engine.velocity = [0, 0]
+      engine.cam.lon = wrap(lon)
       engine.cam.lat = HOME.lat
-      engine.speed = 1
+      engine.speed = stopped() ? 0 : 1
+      return true
     }
     // For checking the hand-off from outside: the rotation the globe took.
     const mark = () => box.setAttribute('data-start-lon', engine.cam.lon.toFixed(2))
@@ -1006,16 +1158,48 @@ const Globe = ({
     if (arrival) adopt(arrival.lon)
 
     // Restored from the back-forward cache, the island doesn't mount again.
+    // The page's inline script hands over inside its own `pagereveal`
+    // listener; ours runs after it in the same event, which is where a
+    // refused rotation skips the transition.
+    let refused = false
     const onHandoff = () => {
       const h = takeHandoff()
       if (!h) return
-      adopt(h.lon)
+      refused = !adopt(h.lon)
       draw()
       kick()
       mark()
       globeDrawn()
     }
     window.addEventListener(GLOBE_HANDOFF, onHandoff)
+    const onReveal = (e: Event) => {
+      if (!refused) return
+      refused = false
+      ;(e as Event & { viewTransition?: { skipTransition: () => void } | null }).viewTransition?.skipTransition()
+    }
+    window.addEventListener('pagereveal', onReveal)
+
+    // Nothing to draw off screen or in a hidden tab. Coming back, kick()
+    // restarts the frame clock, so the turn doesn't leap by the time away.
+    const suspend = (hidden: boolean) => {
+      if (hidden === engine.hidden) return
+      engine.hidden = hidden
+      if (hidden) {
+        cancelAnimationFrame(engine.raf)
+        engine.raf = 0
+      } else {
+        draw()
+        kick()
+      }
+    }
+    let offScreen = false
+    const visibility = () => suspend(offScreen || document.hidden)
+    const io = new IntersectionObserver(([entry]) => {
+      offScreen = !entry.isIntersecting
+      visibility()
+    })
+    io.observe(box)
+    document.addEventListener('visibilitychange', visibility)
 
     const onSwap = (e: Event) => {
       const { viewTransition: vt, activation } = e as SwapEvent
@@ -1042,6 +1226,9 @@ const Globe = ({
 
     return () => {
       observer.disconnect()
+      io.disconnect()
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagereveal', onReveal)
       motion.removeEventListener('change', onMotion)
       window.removeEventListener(GLOBE_HANDOFF, onHandoff)
       window.removeEventListener('pageswap', onSwap)
@@ -1059,48 +1246,54 @@ const Globe = ({
     kickRef.current()
   }, [lit])
 
+  // A press, pinch or wheel in progress, dropped when the view changes under
+  // it, so a drag that was panning one trip doesn't carry on into the next.
+  const cancelGestures = () => {
+    const engine = engineRef.current
+    pressRef.current = null
+    pinchRef.current = null
+    pointersRef.current.clear()
+    setDragging(false)
+    if (!engine) return
+    engine.holds.delete('drag')
+    engine.zoom = null
+    engine.velocity = [0, 0]
+  }
+
   // Open, close, country to country, and trip to trip.
   const openId = open?.id ?? null
   const frameKey = open ? `${open.id}|${trip}` : null
   useEffect(() => {
     const engine = engineRef.current
     if (!engine) return
+    cancelGestures()
 
     if (open) {
       const target = targetFor(open)
       if (!target) return
+      setLanded(null)
+      // Landing is the engine's to call once the camera is at rest on the
+      // country, whichever flight got it there.
+      engine.landing = () => {
+        setSettledAt(engine.cam, engine.w, engine.h)
+        setLanded(frameKey)
+      }
       // A new trip in the same country keeps the camera where it is and only
       // changes the route. Zoomed or panned away, it glides back to the
       // whole country first.
       if (engine.openId === open.id && engine.holds.has('open') && engine.home) {
-        setLanded(null)
-        const land = () => setLanded(frameKey)
         const home = engine.home
         const { cam } = engine
         const away =
           Math.abs(wrap(cam.lon - home.lon)) > 0.01 ||
           Math.abs(cam.lat - home.lat) > 0.01 ||
           Math.abs(Math.log(cam.k / home.k)) > 0.001
-        if (engine.flight) {
-          // Still flying in, or already gliding home: land this trip instead.
-          const before = engine.flight.done
-          engine.flight.done = () => {
-            before?.()
-            land()
-          }
-        } else if (away) {
+        // Still flying in or gliding home, the flight already ends there.
+        if (away && !(engine.flight && engine.flight.to === home)) {
           engine.dirty = false
-          engine.fly(
-            home,
-            () => {
-              setSettled({ ...home, w: engine.w, h: engine.h })
-              land()
-            },
-            { duration: SNAP_MS }
-          )
-        } else {
-          land()
+          engine.fly(home, undefined, { duration: SNAP_MS })
         }
+        kickRef.current()
         return
       }
       engine.openId = open.id
@@ -1108,28 +1301,25 @@ const Globe = ({
       engine.speed = 0
       engine.borders = bordersWithout(open.id)
       engine.target = target
-      setLanded(null)
       // A new country starts from its coarse shape.
       engine.detailCam = null
-      setSettled(null)
+      clearSettled()
       const cam = frameCam(target, engine.w, engine.h)
       engine.kOpen = cam.k
       engine.home = cam
       engine.dirty = false
-      engine.fly(cam, () => {
-        setSettled({ ...engine.cam, w: engine.w, h: engine.h })
-        setLanded(frameKey)
-      })
+      engine.fly(cam)
       return
     }
 
     engine.openId = null
     engine.home = null
+    engine.landing = null
     engine.dirty = false
     setLanded(null)
     if (!engine.holds.has('open')) return
     engine.detailCam = null
-    setSettled(null)
+    clearSettled()
     engine.target = null
     // Pull straight back out over the same spot, then let the turn pick up
     // from there: the country you just left is the one facing you.
@@ -1140,7 +1330,7 @@ const Globe = ({
       drawRef.current()
       kickRef.current()
     })
-    // `open` is read through openId; a new trip reframes an open country.
+    // `open` is read through openId; a new trip only swaps the route.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, frameKey])
 
@@ -1262,7 +1452,8 @@ const Globe = ({
       engine.zoomAt(engine.cam.k * (next.dist / Math.max(pinch.dist, 1)), ax, ay)
       engine.panBy(next.x - pinch.x, next.y - pinch.y)
       pinchRef.current = next
-      drawRef.current()
+      // The camera moves now; the frame draws it, at most once per frame.
+      kickRef.current()
       return
     }
     const press = pressRef.current
@@ -1287,7 +1478,7 @@ const Globe = ({
     const now = performance.now()
     press.samples.push({ t: now, lon: engine.cam.lon, lat: engine.cam.lat })
     press.samples = press.samples.filter(s => now - s.t < 90)
-    drawRef.current()
+    kickRef.current()
   }
 
   const endPress = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -1334,7 +1525,11 @@ const Globe = ({
         const a = s[0]
         const b = s[s.length - 1]
         const span = Math.max(b.t - a.t, 16)
-        engine.velocity = [(b.lon - a.lon) / span, (b.lat - a.lat) / span]
+        // Summed step by step, each unwrapped, so a drag across the
+        // antimeridian reads as the few degrees it moved, not most of a turn.
+        let dLon = 0
+        for (let i = 1; i < s.length; i++) dLon += wrap(s[i].lon - s[i - 1].lon)
+        engine.velocity = [dLon / span, (b.lat - a.lat) / span]
       }
       kickRef.current()
       return
@@ -1594,6 +1789,9 @@ const Globe = ({
           : undefined
       }
       onKeyDown={open ? onKeyDown : undefined}
+      // Lenis smooths the page's wheel and ignores preventDefault, so without
+      // this a wheel zoom in a country also scrolled the page.
+      data-lenis-prevent={open ? '' : undefined}
       // On the box rather than the map, so a drag that starts on a city name
       // still pans.
       onPointerDown={onPointerDown}
@@ -1789,8 +1987,7 @@ const Globe = ({
                 className={styles.pin}
                 style={
                   {
-                    left: `${pin.x}px`,
-                    top: `${pin.y}px`,
+                    transform: `translate(${pin.x}px,${pin.y}px)`,
                     '--at': `${at.toFixed(3)}s`,
                   } as React.CSSProperties
                 }
