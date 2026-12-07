@@ -1,8 +1,63 @@
 @use '../../../../styles/vars' as *;
 
+// The icon's box, 52px. A phone caps it at 44px: the box is centred on
+// --edge-column, which is only 24px from the edge there, so anything wider runs
+// off the screen, and at 44 the disc sits about as far from the right edge as
+// the kanji logo does from the left.
+$box: 52px;
+$box-phone: 44px;
+
 .globe {
   display: block;
   overflow: visible;
+  width: $box;
+  height: $box;
+
+  @media (max-width: $breakpoint-sm) {
+    width: $box-phone;
+    height: $box-phone;
+  }
+  transition:
+    opacity 0.4s ease,
+    visibility 0s 0.4s;
+}
+
+// Once the canvas globe is in. Hidden rather than removed, because the svg is
+// what gives the link its box; and paused, since an `rx` animation
+// repaints on the main thread every frame even at zero opacity.
+.faded {
+  opacity: 0;
+  visibility: hidden;
+
+  .meridian {
+    animation-play-state: paused;
+  }
+}
+
+.mini {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: $box;
+  height: $box;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+
+  @media (max-width: $breakpoint-sm) {
+    width: $box-phone;
+    height: $box-phone;
+  }
+}
+
+.shown {
+  opacity: 1;
+}
+
+// The globe as the end of the transition back from the travel page: there
+// already, with no crossfade from the wire.
+.instant {
+  transition: none;
 }
 
 .wire {
@@ -37,5 +92,9 @@
 @media (prefers-reduced-motion: reduce) {
   .meridian {
     animation: none;
+  }
+  .globe,
+  .mini {
+    transition: none;
   }
 }

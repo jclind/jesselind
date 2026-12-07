@@ -1,0 +1,89 @@
+@use '../../../styles/vars' as *;
+
+// The view transition from the home page's globe icon: the icon grows into
+// this globe, turning all the way. Only the arriving page's rules style the
+// transition, so this file covers that direction and
+// Home/Hero/globeTransition.scss the way back. Both pages have to opt in for
+// either to run. Home/Hero/globeHandoff.ts explains the hold.
+
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
+$move: 600ms;
+// Fast off the mark and a long settle: one motion, the globe moving and
+// growing.
+$ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+// Both pages are black; this keeps any gap between the fading pages black too.
+::view-transition {
+  background: $primary-background;
+}
+
+::view-transition-group(travel-globe) {
+  animation-duration: $move;
+  animation-timing-function: $ease;
+}
+
+// Centred and uncropped in the group as it changes shape, so the icon's square
+// and this globe's tall box line up disc on disc.
+::view-transition-old(travel-globe),
+::view-transition-new(travel-globe) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+// The icon's snapshot is 52px and would smear blown up, so it is gone in the
+// first quarter. The new globe is live, drawn at full size and scaled down,
+// and already turning from the icon's rotation, so it carries the growth.
+::view-transition-old(travel-globe) {
+  animation: globe-vt-out 120ms linear both;
+}
+
+::view-transition-new(travel-globe) {
+  animation: globe-vt-in 120ms linear both;
+}
+
+// The home page goes at once; the breadcrumb and sheet come in as the globe
+// lands. The ease puts it within a few percent of its place by about 330ms.
+::view-transition-old(root) {
+  animation: globe-vt-out 200ms ease-out both;
+}
+
+::view-transition-new(root),
+::view-transition-new(travel-globe-control) {
+  animation: globe-vt-in 240ms ease-out 330ms both;
+}
+
+// The play control sits on the globe but is page furniture: it fades in with
+// the page rather than moving.
+::view-transition-group(travel-globe-control) {
+  animation: none;
+}
+
+// The hold: everything waits on its first frame until the globe has drawn at
+// the icon's rotation.
+html:not([data-globe-go])::view-transition-group(*),
+html:not([data-globe-go])::view-transition-old(*),
+html:not([data-globe-go])::view-transition-new(*) {
+  animation-play-state: paused;
+}
+
+@keyframes globe-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes globe-vt-in {
+  from {
+    opacity: 0;
+  }
+}

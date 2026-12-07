@@ -8,7 +8,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "media": "node scripts/add-media.mjs",
-    "geo": "node scripts/build-country-geo.mjs",
+    "geo": "node scripts/build-country-geo.mjs && node scripts/build-mini-globe.mjs",
     "smoke": "bash scripts/smoke.sh"
   },
   "dependencies": {
