@@ -21,6 +21,7 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
   const [isAnimating, setIsAnimating] = useState(true)
   const [currentSegment, setCurrentSegment] = useState(0)
   const [visible, setVisible] = useState(true)
+  const [still, setStill] = useState(false)
 
   const lineState = getLineState(points, currentSegment, progress)
   const totalSegments = points.length - 1
@@ -36,6 +37,16 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
       100
     )
     setPoints(initialPoints)
+    // With reduced motion the figure appears finished, in the state the
+    // drawing ends on (last segment at full progress), and never rotates.
+    // Read here rather than during render, since the server can't know it.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setStill(true)
+      setCurrentSegment(initialPoints.length - 2)
+      setProgress(1)
+      setIsAnimating(false)
+      return
+    }
     setIsAnimating(true) // Start animation
   }, [])
 
@@ -54,7 +65,7 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
   // is hidden. The motion functions read the clock, so on return each point
   // jumps to where it would have been.
   useEffect(() => {
-    if (!hasPoints || !visible) return
+    if (!hasPoints || !visible || still) return
     const tick = () =>
       setPoints(prevPoints =>
         prevPoints.map((p, i) => {
@@ -68,7 +79,7 @@ const Lines = ({ style = 'centerRotate' }: LinesProps) => {
     tick()
     const interval = setInterval(tick, 80)
     return () => clearInterval(interval)
-  }, [hasPoints, visible])
+  }, [hasPoints, visible, still])
 
   useEffect(() => {
     if (points.length <= 0) return
