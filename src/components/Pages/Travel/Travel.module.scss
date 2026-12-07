@@ -159,6 +159,8 @@ $control: 32px;
 
 .graticule {
   fill: none;
+  // Drawn in tenths under scale(0.1), so the width is in screen pixels.
+  vector-effect: non-scaling-stroke;
   stroke: $graticule;
   stroke-width: 1;
   pointer-events: none;
@@ -168,6 +170,7 @@ $control: 32px;
 // open country's 50m coast leads the 110m neighbours around it.
 .borders {
   fill: none;
+  vector-effect: non-scaling-stroke;
   stroke: $secondary-border-color;
   stroke-width: 0.75;
   stroke-linejoin: round;
@@ -179,6 +182,7 @@ $control: 32px;
 // the mesh's outline, so Canada is not a grey slab beside the US.
 .visited {
   fill: $secondary-text;
+  vector-effect: non-scaling-stroke;
   fill-opacity: calc(1 - var(--z, 0));
   stroke: $primary-background;
   stroke-width: 0.75;

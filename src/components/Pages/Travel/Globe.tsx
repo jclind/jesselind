@@ -40,6 +40,15 @@ import {
   whenLanded,
   writeHandoff,
 } from '../Home/Hero/globeHandoff'
+import {
+  frameFor as fastFrame,
+  graticule as fastGraticule,
+  lines as fastLines,
+  packLines,
+  packPolygon,
+  polygon as fastPolygon,
+  tenthsContext,
+} from './fastOrtho'
 
 // ---------------------------------------------------------------------------
 // World geometry, built once. Every country's outline is one mesh, so the
@@ -95,6 +104,9 @@ const VISITED: Visited[] = travelCountries.flatMap(country => {
   return [{ country, geometry, frame, centre: centreOf(frame) }]
 })
 const byId = new Map(VISITED.map(v => [v.country.id, v]))
+/** The world layers' points with their trig done, for fastOrtho.ts. */
+const GRATICULE_FAST = fastGraticule(GRATICULE.coordinates)
+const VISITED_PACKED = VISITED.map(v => packPolygon(v.geometry))
 
 // ---------------------------------------------------------------------------
 // Camera
@@ -237,11 +249,19 @@ const wrap = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180
 const SSR_W = 1000
 const SSR_H = 1000
 const ssrPath = geoPath(projectionAt(HOME, SSR_W, SSR_H))
+// The graticule, borders and visited countries are drawn in tenths of a pixel
+// under scale(0.1) (see fastOrtho.ts), the first paint included.
+const ssrTenths = tenthsContext()
+const ssrTenthsPath = geoPath(projectionAt(HOME, SSR_W, SSR_H), ssrTenths)
+const ssrTen = (object: GeoPermissibleObjects) => {
+  ssrTenthsPath(object)
+  return ssrTenths.take()
+}
 const SSR_D = {
   sphere: ssrPath(SPHERE) ?? '',
-  graticule: ssrPath(GRATICULE) ?? '',
-  borders: ssrPath(BORDERS) ?? '',
-  visited: VISITED.map(v => ssrPath(v.geometry) ?? ''),
+  graticule: ssrTen(GRATICULE),
+  borders: ssrTen(BORDERS),
+  visited: VISITED.map(v => ssrTen(v.geometry)),
 }
 
 type Flight = {
@@ -380,6 +400,7 @@ const Globe = ({
   const svgRef = useRef<SVGSVGElement>(null)
   const sphereRef = useRef<SVGPathElement>(null)
   const graticuleRef = useRef<SVGPathElement>(null)
+  const parallelsRef = useRef<SVGPathElement>(null)
   const bordersRef = useRef<SVGPathElement>(null)
   const ringRef = useRef<SVGPathElement>(null)
   const visitedRefs = useRef<(SVGPathElement | null)[]>([])
@@ -438,6 +459,13 @@ const Globe = ({
     // since a clipped bounds would read as the country fitting.
     const projection = geoOrthographic().clipAngle(90)
     const path = geoPath(projection).digits(2)
+    /** The same projection writing tenths, for the layers under scale(0.1). */
+    const tenths = tenthsContext()
+    const tenthsPath = geoPath(projection, tenths)
+    const ten = (object: GeoPermissibleObjects) => {
+      tenthsPath(object)
+      return tenths.take()
+    }
     const measuring = geoOrthographic().clipAngle(90)
     const measure = geoPath(measuring)
     const GUTTER = 16
@@ -552,7 +580,13 @@ const Globe = ({
 
     // What each layer was last drawn for, so a frame only writes what changed.
     // A settled ping, for one, moves nothing but its own stroke.
-    let worldKey = ''
+    /** Bumped whenever the world layers are redrawn for a new camera. */
+    let worldKey = 0
+    const worldCam = { lon: NaN, lat: NaN, k: NaN, w: 0, h: 0 }
+    /** Each visited country's last path data, so an unchanged one isn't set. */
+    const visitedD: string[] = []
+    /** The graticule's parallels, which only a tilt or a resize changes. */
+    let parallelsKey = ''
     let worldBorders: GeoJSON.MultiLineString | null = null
     let sphereKey = ''
     let ringKey = ''
@@ -652,9 +686,15 @@ const Globe = ({
       if (engine.hidden) return
       const { cam, w, h } = engine
       aim(cam)
-      const camKey = `${cam.lon}|${cam.lat}|${cam.k}|${w}|${h}`
-      if (camKey !== worldKey || engine.borders !== worldBorders) {
-        worldKey = camKey
+      const moved =
+        cam.lon !== worldCam.lon ||
+        cam.lat !== worldCam.lat ||
+        cam.k !== worldCam.k ||
+        w !== worldCam.w ||
+        h !== worldCam.h
+      if (moved || engine.borders !== worldBorders) {
+        worldKey++
+        Object.assign(worldCam, { lon: cam.lon, lat: cam.lat, k: cam.k, w, h })
         worldBorders = engine.borders
         // The sphere is a circle round the middle, so only size and zoom
         // change it.
@@ -663,11 +703,38 @@ const Globe = ({
           sphereKey = sk
           sphereRef.current?.setAttribute('d', path(SPHERE) ?? '')
         }
-        graticuleRef.current?.setAttribute('d', path(GRATICULE) ?? '')
-        bordersRef.current?.setAttribute('d', path(engine.borders) ?? '')
-        VISITED.forEach((v, i) => {
-          visitedRefs.current[i]?.setAttribute('d', path(v.geometry) ?? '')
-        })
+        const setVisited = (i: number, d: string) => {
+          if (visitedD[i] === d) return
+          visitedD[i] = d
+          visitedRefs.current[i]?.setAttribute('d', d)
+        }
+        if (clipped) {
+          if (parallelsKey) {
+            parallelsKey = ''
+            parallelsRef.current?.setAttribute('d', '')
+          }
+          graticuleRef.current?.setAttribute('d', ten(GRATICULE))
+          bordersRef.current?.setAttribute('d', ten(engine.borders))
+          VISITED.forEach((v, i) => setVisited(i, ten(v.geometry)))
+        } else {
+          // The whole globe fits, as it does all through the turn: the fast
+          // path draws the same lines for a fraction of d3's cost. A country
+          // crossing the horizon still goes to d3, which joins its edge
+          // along the limb.
+          const [tx, ty] = projection.translate()
+          const f = fastFrame(cam.lon, cam.lat, projection.scale(), tx, ty)
+          const pk = `${cam.lat}|${f.r}|${tx}|${ty}`
+          if (pk !== parallelsKey) {
+            parallelsKey = pk
+            parallelsRef.current?.setAttribute('d', fastLines(GRATICULE_FAST.parallels, f))
+          }
+          graticuleRef.current?.setAttribute('d', fastLines(GRATICULE_FAST.meridians, f))
+          bordersRef.current?.setAttribute('d', fastLines(packLines(engine.borders), f))
+          VISITED.forEach((v, i) => {
+            const packed = VISITED_PACKED[i]
+            setVisited(i, (packed && fastPolygon(packed, f)) ?? ten(v.geometry))
+          })
+        }
       }
       const dc = engine.detailCam
       const z = dc
@@ -1835,9 +1902,16 @@ const Globe = ({
           </filter>
         </defs>
         <path ref={sphereRef} className={styles.sphere} d={SSR_D.sphere} />
-        <path ref={graticuleRef} className={styles.graticule} d={SSR_D.graticule} />
-        <path ref={bordersRef} className={styles.borders} d={SSR_D.borders} />
-        <g className={styles.visited_layer}>
+        {/* In tenths of a pixel; see fastOrtho.ts. */}
+        <g transform='scale(0.1)'>
+          {/* The whole graticule first paints here; once the engine runs,
+              this path holds the meridians and the next the parallels,
+              which turning doesn't change. */}
+          <path ref={graticuleRef} className={styles.graticule} d={SSR_D.graticule} />
+          <path ref={parallelsRef} className={styles.graticule} />
+          <path ref={bordersRef} className={styles.borders} d={SSR_D.borders} />
+        </g>
+        <g className={styles.visited_layer} transform='scale(0.1)'>
           {VISITED.map((v, i) => {
             const isThis = open?.id === v.country.id
             return (
