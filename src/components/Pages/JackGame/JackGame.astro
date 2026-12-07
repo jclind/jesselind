@@ -155,12 +155,22 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     statusEl.style.display = msg ? 'block' : 'none';
   }
 
+  // The screen word each 16-pixel run was last painted from. Unchanged words
+  // are skipped, and a frame where none changed skips putImageData, so a game
+  // waiting for a key costs a read of screen memory and nothing more. -1 never
+  // matches a 16-bit word, which is how start() forces a full repaint.
+  const painted = new Int32Array(SCREEN_WORDS).fill(-1);
+
   // Read the Hack screen memory (1 bit per pixel, bit 0 = leftmost, 1 = black)
   // and paint it into the canvas ImageData.
   function render(vm: any) {
     const data = image.data;
+    let changed = false;
     for (let i = 0; i < SCREEN_WORDS; i++) {
       const word = vm.Screen.get(i) & 0xffff;
+      if (word === painted[i]) continue;
+      painted[i] = word;
+      changed = true;
       const row = Math.floor(i / WORDS_PER_ROW);
       const colBase = (i % WORDS_PER_ROW) * 16;
       for (let bit = 0; bit < 16; bit++) {
@@ -173,7 +183,7 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
         data[px + 3] = 255;
       }
     }
-    ctx.putImageData(image, 0, 0);
+    if (changed) ctx.putImageData(image, 0, 0);
   }
 
   // Map a browser KeyboardEvent to the Hack keyboard code the Jack OS expects.
@@ -306,6 +316,7 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     if (!next) return; // loadVm already surfaced the error
     vm = next;
     halted = false;
+    painted.fill(-1);
     setStatus('');
     canvas.focus();
     ensureLoop();
