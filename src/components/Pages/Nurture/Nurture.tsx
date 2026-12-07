@@ -17,9 +17,6 @@ const Nurture = () => {
         <NavHeader links={noteLinks} />
       </div>
       <Lines />
-      {/* <div className={styles.imageContainer}>
-        <img src='/images/nurture/clouds.webp' alt='clouds and blue sky' />
-      </div> */}
       <div className={styles.cloudImages}>
         {Array.from({ length: 10 }, (_, i) => (
           <img
