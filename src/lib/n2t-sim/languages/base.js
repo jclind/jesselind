@@ -78,11 +78,20 @@ export function makeParser(grammar, semantics, property = ({ root }) => root) {
         }
     };
 }
+// Local change to the vendored file: `line` is worked out on first read and
+// kept. ohm's getLineAndColumn() scans the source from the start, and the VM
+// grammar calls span() for every instruction, so working it out eagerly cost
+// about 200ms parsing the game's 48 KB Game.vm. It has to be kept once read:
+// Vm.step() reads it through derivedLine() on every `return`, and an uncached
+// getter rescanned the file each time, about 40ms of script a second in play.
 export function span(span) {
+    let line;
     return {
         start: span.startIdx,
         end: span.endIdx,
-        line: span.getLineAndColumn().lineNum,
+        get line() {
+            return (line ??= span.getLineAndColumn().lineNum);
+        },
     };
 }
 //# sourceMappingURL=base.js.map
