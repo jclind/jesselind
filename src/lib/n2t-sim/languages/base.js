@@ -78,11 +78,17 @@ export function makeParser(grammar, semantics, property = ({ root }) => root) {
         }
     };
 }
+// Local change to the vendored file: `line` is a getter. ohm's
+// getLineAndColumn() scans the source from the start, and the VM grammar calls
+// span() for every instruction, so working it out eagerly cost about 200ms
+// parsing the game's 48 KB Game.vm. Only an error message ever reads it.
 export function span(span) {
     return {
         start: span.startIdx,
         end: span.endIdx,
-        line: span.getLineAndColumn().lineNum,
+        get line() {
+            return span.getLineAndColumn().lineNum;
+        },
     };
 }
 //# sourceMappingURL=base.js.map
