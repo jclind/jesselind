@@ -1,7 +1,7 @@
 /**
  * The hand-off between the home page's globe icon and the travel page's globe,
  * for the cross-document view transition that grows one into the other (see
- * globeTransition.scss here and in TravelC/).
+ * globeTransition.scss here and in Travel/).
  *
  * The page being left writes its globe's rotation to sessionStorage in
  * `pageswap`, the last moment before the browser snapshots it. The page
@@ -19,11 +19,8 @@
  * lets go regardless.
  */
 
-/**
- * TEMPORARY, for the design branch: the icon opens variant C. At promotion,
- * when C replaces the travel page, this goes back to /files/travel.
- */
-export const TRAVEL_PATH = '/files/travel-c'
+/** Where the icon goes, and the only page that takes part in the transition. */
+export const TRAVEL_PATH = '/files/travel'
 
 /** Both globes' resting longitude: the North Atlantic. */
 export const HOME_LON = -38

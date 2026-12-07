@@ -2,7 +2,7 @@
 
 // The view transition back from the travel page: its globe shrinks into the
 // icon. Only the arriving page's rules style the transition, so this file
-// covers that direction and TravelC/globeTransition.scss the other. Both pages
+// covers that direction and Travel/globeTransition.scss the other. Both pages
 // have to opt in for either to run. globeHandoff.ts explains the hold.
 
 @view-transition {

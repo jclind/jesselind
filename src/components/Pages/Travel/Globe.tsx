@@ -30,8 +30,8 @@ import {
   type Rect,
   type Segment,
 } from './detail'
-import { readOptions, US, type Options } from './data'
-import styles from './TravelC.module.scss'
+import { US } from './data'
+import styles from './Travel.module.scss'
 import {
   GLOBE_HANDOFF,
   type SwapEvent,
@@ -286,7 +286,6 @@ type Engine = {
   raf: number
   last: number
   reduced: boolean
-  options: Options
   borders: GeoJSON.MultiLineString
   lit: string[]
   /** How far each visited country has risen, 0 to 1, by VISITED index. */
@@ -335,7 +334,6 @@ type Engine = {
 export type RouteFocus = { index: number | null; place: string | null }
 
 export type GlobeProps = {
-  options: Options
   /** The hovered country, from the globe or its index row. */
   lit: string[]
   onActivate: (id: string | null) => void
@@ -357,7 +355,6 @@ const DRAG_SLOP = 4
 const STACKED = '(max-width: 992px)'
 
 const Globe = ({
-  options,
   lit,
   onActivate,
   onSelect,
@@ -406,9 +403,10 @@ const Globe = ({
     const svg = svgRef.current
     if (!box || !svg) return
 
-    // Read here rather than taken from props: the page fills its options in
-    // after hydration, and the engine wants them on its first frame.
-    const opts = readOptions(window.location.search)
+    // `?still` keeps the globe from turning on its own, so the repo's
+    // ui-check.json can measure hover and click without the map moving under
+    // it. Nothing else reads the address here.
+    const still = new URLSearchParams(window.location.search).has('still')
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const projection = geoOrthographic().clipAngle(90)
     const path = geoPath(projection)
@@ -434,7 +432,6 @@ const Globe = ({
       raf: 0,
       last: 0,
       reduced: motion.matches,
-      options: opts,
       borders: BORDERS,
       lit: [],
       lift: VISITED.map(() => 0),
@@ -461,10 +458,8 @@ const Globe = ({
       lost: () => false,
     }
     if (engine.reduced) engine.holds.add('reduced')
-    // `?still` keeps the globe from moving on its own, so ui-check can measure
-    // hover and click without the map turning under it.
-    if (opts.still) engine.holds.add('still')
-    setRunning(!opts.still && !engine.reduced)
+    if (still) engine.holds.add('still')
+    setRunning(!still && !engine.reduced)
     engineRef.current = engine
 
     const facingNow = (centre: [number, number]) =>
@@ -1055,15 +1050,14 @@ const Globe = ({
     }
   }, [])
 
-  // The hovered country and the options, handed to the engine.
+  // The hovered country, handed to the engine.
   useEffect(() => {
     const engine = engineRef.current
     if (!engine) return
     engine.lit = lit
-    engine.options = options
     drawRef.current()
     kickRef.current()
-  }, [lit, options])
+  }, [lit])
 
   // Open, close, country to country, and trip to trip.
   const openId = open?.id ?? null

@@ -1,9 +1,6 @@
 import { geoArea, geoBounds, geoContains } from 'd3-geo'
 import type { TravelCountryType, TravelPlaceType } from '../../../assets/data/travel'
 
-// Helpers copied from Pages/Travel/CountryDetail.tsx, where the comments on why
-// each one works the way it does live. Changed only where the globe needs it.
-
 /** ISO numeric for the United States. */
 export const US = '840'
 
@@ -16,7 +13,7 @@ const OUTLIER = 0.02
  * it is a serious size or a pin sits on it. On the globe this only decides the
  * framing: everything is still drawn.
  */
-export const trimOutliers = (
+const trimOutliers = (
   geometry: GeoJSON.Geometry,
   places: TravelPlaceType[]
 ): GeoJSON.Geometry => {
@@ -106,13 +103,22 @@ export const centreOf = (frame: GeoJSON.FeatureCollection): [number, number] => 
 
 // ---------------------------------------------------------------------------
 // Route legs, drawn as a shaft plus a chevron in path data rather than with a
-// marker. Units here are CSS pixels, because the globe's viewBox matches its
-// box one to one.
+// marker: the route uses non-scaling-stroke, and a marker would keep its own
+// size while the line held at 1px. Units here are CSS pixels, because the
+// globe's viewBox matches its box one to one.
 // ---------------------------------------------------------------------------
 
+/**
+ * How far a leg stops short of the city at each end: enough that the line
+ * reads as running between the dots rather than through them, and that the
+ * arrowhead lands clear of the next city's name.
+ */
 const TRIM = 9
+/** Arrowhead half-length. */
 const HEAD = 7
+/** Arrowhead half-angle, radians. Narrow enough to read at a 1px stroke. */
 const SPREAD = 0.42
+/** Below this a leg is shorter than the two dots it runs between. */
 const MIN_LEG = 8
 
 export type Point = [number, number]
@@ -123,6 +129,8 @@ export const leg = ([ax, ay]: Point, [bx, by]: Point) => {
   const length = Math.hypot(dx, dy)
   if (length < MIN_LEG) return null
 
+  // A short leg shrinks its trim and its arrowhead rather than being dropped,
+  // or Tokyo to Okutama (50km) would leave a hole in the itinerary.
   const scale = Math.min(1, length / (TRIM * 2 + HEAD))
   const trim = TRIM * scale
   const head = HEAD * scale
@@ -147,11 +155,10 @@ export const leg = ([ax, ay]: Point, [bx, by]: Point) => {
 }
 
 // ---------------------------------------------------------------------------
-// Placement for anything pinned to a point: city names beside their dots and
-// index markers over their countries. Each box tries spots round its anchor,
-// near first, then further out on a short leader line, and takes the one that
-// covers no other box, no dot and the fewest route legs. Nothing is dropped:
-// a box that finds no clear spot takes the least bad one.
+// Placement for city names beside their dots. Each name tries spots round its
+// dot, near first, then further out on a short leader line, and takes the one
+// that covers no other name, no dot and the fewest route legs. Nothing is
+// dropped: a name that finds no clear spot takes the least bad one.
 // ---------------------------------------------------------------------------
 
 export type Rect = { left: number; top: number; right: number; bottom: number }
@@ -223,7 +230,7 @@ export const crosses = ([x0, y0, x1, y1]: Segment, r: Rect) => {
   return true
 }
 
-export const placeBoxes = (
+const placeBoxes = (
   items: { x: number; y: number; w: number; h: number }[],
   options: PlaceOptions
 ): Placed[] => {
@@ -311,7 +318,7 @@ const distanceTo = (r: Rect, x: number, y: number) =>
   )
 
 /** The point on a rectangle's edge nearest an anchor, for a leader's end. */
-export const nearestOn = (r: Rect, x: number, y: number): [number, number] => [
+const nearestOn = (r: Rect, x: number, y: number): [number, number] => [
   Math.max(r.left, Math.min(r.right, x)),
   Math.max(r.top, Math.min(r.bottom, y)),
 ]

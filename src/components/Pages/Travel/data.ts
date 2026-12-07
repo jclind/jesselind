@@ -35,32 +35,3 @@ export const placesInVisitOrder = (country: TravelCountryType): string[] => {
   }
   return seen
 }
-
-// ---------------------------------------------------------------------------
-// Options the owner is comparing, read off the address. They ride along on
-// every URL the page writes, so the switcher's iframe keeps its settings when
-// a country opens or closes.
-// ---------------------------------------------------------------------------
-
-export type Options = { still: boolean }
-
-export const readOptions = (search: string): Options => {
-  const params = new URLSearchParams(search)
-  return {
-    still: params.has('still'),
-  }
-}
-
-export const DEFAULT_OPTIONS: Options = { still: false }
-
-/** The kept parameters as they stand on the address, ready to append. */
-export const keptParams = (search: string) => {
-  const params = new URLSearchParams(search)
-  const parts: string[] = []
-  for (const key of ['still']) {
-    if (!params.has(key)) continue
-    const value = params.get(key) ?? ''
-    parts.push(value ? `${key}=${encodeURIComponent(value)}` : key)
-  }
-  return parts
-}

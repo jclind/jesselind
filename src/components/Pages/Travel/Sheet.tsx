@@ -4,7 +4,7 @@ import { travelCountries, type TravelCountryType } from '../../../assets/data/tr
 import { loadRegions } from './countryGeometry'
 import { pad, placesInVisitOrder, TOTALS } from './data'
 import type { RouteFocus } from './Globe'
-import styles from './TravelC.module.scss'
+import styles from './Travel.module.scss'
 
 /** The places column: a count of pins, or of states for a country with them. */
 const placesCell = (country: TravelCountryType) => {
