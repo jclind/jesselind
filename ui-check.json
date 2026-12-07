@@ -1,0 +1,68 @@
+{
+  "widths": [
+    1440,
+    390
+  ],
+  "scheme": "dark",
+  "screens": [
+    {
+      "name": "home",
+      "url": "http://localhost:4410/",
+      "wait": "document.fonts.status === 'loaded' && !!document.querySelector('#hero') && ((window.__t ??= Date.now()), Date.now() - window.__t > 1500)"
+    },
+    {
+      "name": "travel",
+      "url": "http://localhost:4410/files/travel?still",
+      "wait": "document.querySelectorAll('[data-row]').length === 12",
+      "states": [
+        {
+          "name": "hover-country",
+          "steps": [
+            {
+              "wait": 600
+            },
+            {
+              "hover": "[data-country=\"840\"]"
+            },
+            {
+              "wait": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "us",
+      "url": "http://localhost:4410/files/travel?country=united-states&still",
+      "wait": "document.querySelector('[class*=region_fill]') !== null && document.querySelectorAll('[class*=states] li').length === 26 && document.getAnimations().every(a => a.playState !== 'running')",
+      "states": [
+        {
+          "name": "hover-state",
+          "steps": [
+            {
+              "hover": "[class*=states] li:nth-child(3) button"
+            },
+            {
+              "wait": 300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "japan-trip2",
+      "url": "http://localhost:4410/files/travel?country=japan&trip=2&still",
+      "wait": "document.querySelectorAll('[data-pin]').length === 14 && document.getAnimations().every(a => a.playState !== 'running')"
+    },
+    {
+      "name": "sweden",
+      "url": "http://localhost:4410/files/travel?country=sweden&still",
+      "wait": "document.querySelectorAll('[data-pin]').length === 3 && document.getAnimations().every(a => a.playState !== 'running')"
+    },
+    {
+      "name": "switzerland",
+      "url": "http://localhost:4410/files/travel?country=switzerland&still",
+      "wait": "document.querySelectorAll('[data-pin]').length > 0 && document.getAnimations().every(a => a.playState !== 'running')"
+    }
+  ]
+}
