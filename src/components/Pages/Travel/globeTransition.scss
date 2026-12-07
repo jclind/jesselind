@@ -42,7 +42,9 @@ $ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 // The icon's snapshot is 52px and would smear blown up, so it is gone in the
 // first quarter. The new globe is live, drawn at full size and scaled down,
-// and already turning from the icon's rotation, so it carries the growth.
+// and held at the icon's rotation until the transition lands (whenLanded in
+// Home/Hero/globeHandoff.ts), so the two line up exactly and it carries the
+// growth.
 ::view-transition-old(travel-globe) {
   animation: globe-vt-out 120ms linear both;
 }

@@ -37,6 +37,7 @@ import {
   type SwapEvent,
   globeDrawn,
   takeHandoff,
+  whenLanded,
   writeHandoff,
 } from '../Home/Hero/globeHandoff'
 
@@ -501,9 +502,12 @@ const Globe = ({
     const facingNow = (centre: [number, number]) =>
       geoDistance(centre, [engine.cam.lon, engine.cam.lat]) < Math.PI / 2 - 0.05
 
-    /** Holds that stop the turn outright. Hover only slows it. */
+    /**
+     * Holds that stop the turn outright. Hover only slows it. 'landing' is the
+     * view transition in from the home icon (see whenLanded).
+     */
     const stopped = () =>
-      ['still', 'reduced', 'open', 'drag', 'paused'].some(h => engine.holds.has(h))
+      ['still', 'reduced', 'open', 'drag', 'paused', 'landing'].some(h => engine.holds.has(h))
 
     /** The country that should be raised: hovered, on the near side, world view. */
     const liftTarget = () => {
@@ -1129,12 +1133,14 @@ const Globe = ({
     // country has no globe to shrink, so it leaves with a plain navigation.
     const inWorld = () =>
       !engine.holds.has('open') && !engine.flight && engine.cam.k < 1.001
+    let unland = () => {}
     /**
-     * Starts the turn where the icon was, already at full speed, or only
-     * turns to it while paused. A flight back out to the world is finished
-     * first. Returns false when the globe can't take the rotation (a country
-     * is open, or the value is junk), so the caller can skip the transition
-     * rather than let it open on one rotation and jump to another.
+     * Takes the icon's rotation and holds it there until the transition has
+     * landed, then eases up to speed, or stays put while paused. A flight
+     * back out to the world is finished first. Returns false when the globe
+     * can't take the rotation (a country is open, or the value is junk), so
+     * the caller can skip the transition rather than let it open on one
+     * rotation and jump to another.
      */
     const adopt = (lon: number) => {
       if (!Number.isFinite(lon)) return false
@@ -1148,7 +1154,15 @@ const Globe = ({
       engine.velocity = [0, 0]
       engine.cam.lon = wrap(lon)
       engine.cam.lat = HOME.lat
-      engine.speed = stopped() ? 0 : 1
+      // Still for the length of the transition: the icon's snapshot is frozen,
+      // and a turning globe would also redraw the whole SVG every frame.
+      engine.holds.add('landing')
+      engine.speed = 0
+      unland()
+      unland = whenLanded(() => {
+        engine.holds.delete('landing')
+        kick()
+      })
       return true
     }
     // For checking the hand-off from outside: the rotation the globe took.
@@ -1225,6 +1239,7 @@ const Globe = ({
     }
 
     return () => {
+      unland()
       observer.disconnect()
       io.disconnect()
       document.removeEventListener('visibilitychange', visibility)
