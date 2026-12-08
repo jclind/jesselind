@@ -47,7 +47,7 @@ export const loadRegions = (source: string) =>
   loadJson<RegionLayer>(`/geo/${source}.json`)
 
 /** Every vertex of the ring sits inside the lon/lat box. */
-export const insideBox = (ring: GeoJSON.Position[], box: LonLatBox) => {
+const insideBox = (ring: GeoJSON.Position[], box: LonLatBox) => {
   const [minLon, minLat, maxLon, maxLat] = box
   return ring.every(
     ([lon, lat]) =>

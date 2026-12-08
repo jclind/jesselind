@@ -1,21 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { geoEqualEarth } from 'd3-geo'
-import type { Topology } from 'topojson-specification'
-import worldTopology from 'world-atlas/countries-110m.json'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import NavHeader from '../../Common/NavHeader'
-import BackButton from '../../Common/BackButton'
-import GeoMap from './GeoMap'
-import CountryDetail from './CountryDetail'
+import Globe, { type RouteFocus } from './Globe'
+import { CountryBody, CountryHead, IndexSheet } from './Sheet'
 import { loadCountry, loadRegions } from './countryGeometry'
 import { generateSlug } from '../../../util/pathFunctions'
-import {
-  ANTARCTICA_ID,
-  FILL_BOUNDS,
-  WORLD_CROP,
-  travelCountries,
-} from '../../../assets/data/travel'
+import { travelCountries } from '../../../assets/data/travel'
 import type { TravelCountryType } from '../../../assets/data/travel'
 import styles from './Travel.module.scss'
+// Global, not a module: view-transition rules hang off <html>, and only this
+// page loads this file.
+import './globeTransition.scss'
 
 const navLinks = [
   { name: 'jesselind', src: '/' },
@@ -23,69 +17,32 @@ const navLinks = [
   { name: 'travel', src: '/files/travel' },
 ]
 
-// Module scope keeps these referentially stable, so GeoMap's projection memo
-// isn't invalidated on every hover.
-const world = worldTopology as unknown as Topology
-const worldProjection = () => geoEqualEarth()
-const excluded = [ANTARCTICA_ID]
-const visitedIds = travelCountries.map(country => country.id)
-const STAGGER = 0.11
-/** Flip the tooltip to the cursor's left inside this margin of the right edge. */
-const TOOLTIP_EDGE = 220
-
-type Tip = { id: string; x: number; y: number; flip: boolean }
-
+// URL state is the current page's: see "The open country and its trip live in
+// the URL" in the repo's CLAUDE.md.
 const slugFor = (country: { name: string }) => generateSlug(country.name)
 
-/**
- * The trip a country opens on, which is also the one its URL leaves unsaid. A
- * country with a single route has nothing to toggle between, so that route is
- * simply how it draws. Everything else opens on 'all'.
- */
 const defaultTrip = (country: TravelCountryType) =>
   country.routes?.length === 1 ? 0 : null
 
-/**
- * Reads the address bar into the pair of things the overlay needs. Trips are
- * 1-based in the URL, so the second one is `trip=2` rather than `trip=1`, and
- * `trip=0` never appears looking like it means 'none'. Both parameters fall
- * back rather than failing: they come off the address bar, where anyone can
- * mistype one or link to a country that has since been renamed.
- */
 const fromSearch = (search: string) => {
   const params = new URLSearchParams(search)
   const slug = params.get('country')
-  const country = slug
-    ? travelCountries.find(c => slugFor(c) === slug)
-    : undefined
+  const country = slug ? travelCountries.find(c => slugFor(c) === slug) : undefined
   if (!country) return { id: null, trip: null }
-
   const asked = Number(params.get('trip'))
   const exists =
     Number.isInteger(asked) && asked >= 1 && asked <= (country.routes?.length ?? 0)
   return { id: country.id, trip: exists ? asked - 1 : defaultTrip(country) }
 }
 
-/**
- * The address for a country at a trip. The trip is left off when it is the one
- * the country would open on anyway, which keeps Sweden at `?country=sweden` and
- * makes Japan's 'all' view the plain link rather than a state you have to spell
- * out to share.
- */
 const urlFor = (country: TravelCountryType, trip: number | null) => {
-  const base = `?country=${slugFor(country)}`
-  return trip === null || trip === defaultTrip(country)
-    ? base
-    : `${base}&trip=${trip + 1}`
+  const parts = [`country=${slugFor(country)}`]
+  if (trip !== null && trip !== defaultTrip(country)) parts.push(`trip=${trip + 1}`)
+  return `?${parts.join('&')}`
 }
 
-/**
- * Pulls the file the detail view will ask for, so the fetch overlaps whatever
- * happens before it opens. Branches the same way the overlay does: a country
- * with subdivisions draws those and never touches its own outline, so warming
- * the country file for the US would fetch 101 KB nobody opens and leave the
- * 302 KB of states still to come.
- */
+const worldUrl = () => window.location.pathname
+
 const warm = (country: TravelCountryType) => {
   const request = country.regions
     ? loadRegions(country.regions.source)
@@ -93,260 +50,246 @@ const warm = (country: TravelCountryType) => {
   request.catch(() => {})
 }
 
-/**
- * How long the world map holds before flying into a linked country. Fixed, not
- * scaled to the country's place in the fill-in stagger: the map is rushed in on
- * a link, so everything is on screen well before this, and a wait that grew
- * with a country's position in an array was an implementation detail the reader
- * could feel. Long enough to register the world, short enough to read as a
- * transition rather than a delay.
- */
+/** How long the world shows before a linked country flies in. */
 const LINK_HOLD_MS = 450
+/**
+ * How long a hover or focus rests on a country before its detail file is
+ * fetched. Sweeping the pointer across the index fetched every country it
+ * crossed, the US's 92 KB among them. A click doesn't wait: the globe fetches
+ * on open, and the flight covers it.
+ */
+const WARM_DWELL_MS = 250
+/** Below this width the globe stacks between the head and the body. */
+const STACKED = '(max-width: 992px)'
 
 const Travel = () => {
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const [tip, setTip] = useState<Tip | null>(null)
+  const [hoverId, setHoverId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Which trip the open country is filtered to, null being 'all'. Kept up here
-  // rather than inside the overlay because it belongs in the URL, and the URL
-  // has one owner.
+  // A linked country's sheet shows at once, so nothing below it moves later;
+  // only the globe waits a beat before it flies in.
+  const [heldId, setHeldId] = useState<string | null>(null)
   const [trip, setTrip] = useState<number | null>(null)
-  const [origin, setOrigin] = useState<DOMRect | null>(null)
-  // Whether the world map skips its stagger and fills at once, which is what a
-  // link arrival wants. Set from an effect rather than during render, because
-  // the server has no address bar to read and a class that differed between the
-  // two renders would be a hydration mismatch.
-  const [rushed, setRushed] = useState(false)
-  // Whether this component put the current entry on the history stack, which
-  // decides whether closing can go back or has to rewrite the URL in place.
+  const [failed, setFailed] = useState(false)
+  const [restoreId, setRestoreId] = useState<string | null>(null)
+  const [focusSheet, setFocusSheet] = useState(false)
+  const [routeFocus, setRouteFocus] = useState<RouteFocus | null>(null)
+  const [activeState, setActiveState] = useState<string | null>(null)
   const pushedRef = useRef(false)
-  // The pending flight into a linked country. Held in a ref so that every way of
-  // opening a country cancels it. Left local to the effect, a click inside the
-  // hold would be overruled a moment later by the country the link named, and
-  // the index rows are clickable for the whole 450ms.
   const flightRef = useRef<number | undefined>(undefined)
+  const warmRef = useRef<number | undefined>(undefined)
+  const openerRef = useRef<string | null>(null)
+  const globeRef = useRef<HTMLDivElement>(null)
 
-  // Only the map raises a tooltip. Hovering an index row highlights the country
-  // but shows no label, since the row already reads as name and dates.
-  const handleActivate = (id: string | null) => {
-    setActiveId(id)
-    if (id === null) {
-      setTip(null)
-      return
-    }
-    // Warms the 50m file on hover so a click has nothing to wait for. Fires for
-    // index rows too, since they raise the same activation.
-    const country = travelCountries.find(c => c.id === id)
-    if (country) warm(country)
-  }
+  const activate = useCallback((id: string | null) => {
+    setHoverId(id)
+    clearTimeout(warmRef.current)
+    const country = id && travelCountries.find(c => c.id === id)
+    if (country) warmRef.current = window.setTimeout(() => warm(country), WARM_DWELL_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(warmRef.current), [])
 
-  const handlePointerMove = (id: string, x: number, y: number) => {
-    setTip({ id, x, y, flip: x > window.innerWidth - TOOLTIP_EDGE })
-  }
-
-  // Puts a country on screen without touching history, which is what arriving
-  // on a link needs: the address is already the one being shown.
-  const show = useCallback((id: string, rect: DOMRect | null) => {
+  const show = useCallback((id: string) => {
     clearTimeout(flightRef.current)
-    setOrigin(rect)
+    setHeldId(null)
     setSelectedId(id)
-    setTip(null)
+    setRouteFocus(null)
+    setActiveState(null)
+    setHoverId(null)
+    // Stacked, the row is below the map, so bring the map up to watch the flight.
+    const globe = globeRef.current
+    if (globe && window.matchMedia(STACKED).matches) {
+      const top = globe.getBoundingClientRect().top
+      if (top < 0) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+      }
+    }
   }, [])
 
   const open = useCallback(
-    (id: string, rect: DOMRect | null) => {
+    (id: string) => {
       const country = travelCountries.find(c => c.id === id)
       if (!country) return
       const first = defaultTrip(country)
-      show(id, rect)
+      if (selectedId) {
+        // Country to country stays one entry, so back still means the world.
+        window.history.replaceState(window.history.state, '', urlFor(country, first))
+      } else {
+        // Only a row can take focus back; a click on the globe has nothing to
+        // return to.
+        const focused = document.activeElement as HTMLElement | null
+        openerRef.current = focused?.getAttribute('data-row') ?? null
+        setFocusSheet(true)
+        window.history.pushState({ country: id }, '', urlFor(country, first))
+        pushedRef.current = true
+      }
+      show(id)
       setTrip(first)
-      window.history.pushState({ country: id }, '', urlFor(country, first))
-      pushedRef.current = true
     },
-    [show]
+    [show, selectedId]
   )
 
-  /**
-   * Picking a trip rewrites the current history entry instead of pushing a new
-   * one. A trip is a filter on a country you are already looking at, and
-   * pushing would turn the back button into a trip-undo stack you have to click
-   * your way out of before you reach the map again.
-   */
   const selectTrip = useCallback(
     (next: number | null) => {
       setTrip(next)
+      setRouteFocus(null)
       const country = travelCountries.find(c => c.id === selectedId)
       if (!country) return
-      window.history.replaceState(
-        window.history.state,
-        '',
-        urlFor(country, next)
-      )
+      window.history.replaceState(window.history.state, '', urlFor(country, next))
     },
     [selectedId]
   )
 
+  const finishClose = useCallback(() => {
+    setSelectedId(null)
+    setFocusSheet(false)
+    setRouteFocus(null)
+    setActiveState(null)
+    setRestoreId(openerRef.current)
+    openerRef.current = null
+  }, [])
+
   const close = useCallback(() => {
+    // A linked load still in its hold would otherwise fly into the country
+    // it named after the visitor had closed it.
+    clearTimeout(flightRef.current)
+    setHeldId(null)
     if (pushedRef.current) {
       pushedRef.current = false
-      // Restores the URL and keeps the back button meaning what it looks like
-      // it means, rather than leaving a dead entry behind.
       window.history.back()
       return
     }
-    window.history.replaceState(null, '', window.location.pathname)
-    setSelectedId(null)
-  }, [])
+    window.history.replaceState(null, '', worldUrl())
+    finishClose()
+  }, [finishClose])
 
-  // Opening a row uses the shape the row refers to, so both entry points get
-  // the same flight rather than a click on the map feeling different.
-  const openFromRow = (id: string) => {
-    const shape = document.querySelector(`[data-country="${id}"]`)
-    open(id, shape ? shape.getBoundingClientRect() : null)
-  }
-
-  // Deep links: /files/travel?country=japan&trip=2 opens Japan's second
-  // itinerary. The world map draws first and then flies into the country, the
-  // same move a click makes. Landing straight in the detail view would be
-  // quicker and would throw away the thing the page is for, which is seeing
-  // where the country sits among the rest.
   useEffect(() => {
     const linked = fromSearch(window.location.search)
 
     if (linked.id) {
       const country = travelCountries.find(c => c.id === linked.id)!
-      // Starts now so the fetch runs under the hold instead of after it.
       warm(country)
       setTrip(linked.trip)
-      // Rewrite the address to the canonical form for the view being shown. A
-      // trip number naming nothing has already fallen back to the country's
-      // default, and leaving `&trip=9` up there would keep offering a link to a
-      // view that does not exist, including to the copy button.
       const canonical = urlFor(country, linked.trip)
       if (canonical !== window.location.search) {
         window.history.replaceState(window.history.state, '', canonical)
       }
-      // Fills the map at once rather than country by country, so the hold does
-      // not have to wait on a stagger it is about to fly past anyway.
-      setRushed(true)
-
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        // No flight to wait for, so the hold would be a delay that buys
-        // nothing.
-        show(linked.id, null)
+        show(linked.id)
       } else {
-        flightRef.current = window.setTimeout(() => {
-          const shape = document.querySelector(`[data-country="${linked.id}"]`)
-          show(country.id, shape ? shape.getBoundingClientRect() : null)
-        }, LINK_HOLD_MS)
+        setSelectedId(country.id)
+        setHeldId(country.id)
+        flightRef.current = window.setTimeout(() => show(country.id), LINK_HOLD_MS)
       }
     } else if (new URLSearchParams(window.location.search).has('country')) {
-      // Named a country that is not on the list. Drop the parameter so the
-      // address bar agrees with the world map that is actually on screen, and
-      // so reloading doesn't keep trying.
-      window.history.replaceState(null, '', window.location.pathname)
+      window.history.replaceState(null, '', worldUrl())
     }
 
     const onPop = () => {
-      // Leaving before the hold is up cancels the flight, so a fast back button
-      // is not overruled a moment later by a country opening itself.
       clearTimeout(flightRef.current)
+      setHeldId(null)
       pushedRef.current = false
       const back = fromSearch(window.location.search)
-      setOrigin(null)
-      setSelectedId(back.id)
       setTrip(back.trip)
+      if (back.id) {
+        setSelectedId(back.id)
+      } else {
+        finishClose()
+      }
     }
     window.addEventListener('popstate', onPop)
     return () => {
       clearTimeout(flightRef.current)
       window.removeEventListener('popstate', onPop)
     }
-  }, [show])
+  }, [show, finishClose])
 
-  const tipCountry = tip && travelCountries.find(c => c.id === tip.id)
+  // The page's inline script hides the sheet on a linked load. Show it again
+  // once the country is on it, before the browser paints, or straight away
+  // when the link names no country we know.
+  useLayoutEffect(() => {
+    const html = document.documentElement
+    if (!html.hasAttribute('data-travel-linked')) return
+    if (selectedId || !fromSearch(window.location.search).id) {
+      html.removeAttribute('data-travel-linked')
+    }
+  }, [selectedId])
+
+  // Escape closes from anywhere on the page. The sheet is a side panel, not a
+  // modal, so Tab is left alone.
+  useEffect(() => {
+    if (!selectedId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedId, close])
+
+  const onRestored = useCallback(() => setRestoreId(null), [])
+
   const selected = selectedId
-    ? travelCountries.find(c => c.id === selectedId)
-    : undefined
+    ? (travelCountries.find(c => c.id === selectedId) ?? null)
+    : null
+  const lit = hoverId ? [hoverId] : []
 
   return (
     <div className={`${styles.travel} notes-style-page`}>
-      <div className={styles.nav_top}>
-        <NavHeader links={navLinks} />
-      </div>
-
-      <div className={styles.content}>
-        <div
-          className={`${styles.map_wrap} ${rushed ? styles.rushed : ''}`}
-        >
-          <GeoMap
-            topology={world}
-            objectKey='countries'
-            projectionFactory={worldProjection}
-            fitTo={WORLD_CROP}
-            visitedIds={visitedIds}
-            excludeIds={excluded}
-            fillBounds={FILL_BOUNDS}
-            activeId={activeId}
-            onActivate={handleActivate}
-            onPointerMove={handlePointerMove}
-            onSelect={open}
-            stagger={STAGGER}
-          />
-
-          <ul className={styles.index}>
-            {travelCountries.map((country, i) => (
-              <li key={country.id}>
-                <button
-                  type='button'
-                  className={`${styles.row} ${
-                    activeId === country.id ? styles.active : ''
-                  }`}
-                  style={{ animationDelay: `${i * STAGGER}s` }}
-                  onMouseEnter={() => handleActivate(country.id)}
-                  onMouseLeave={() => handleActivate(null)}
-                  onFocus={() => handleActivate(country.id)}
-                  onBlur={() => handleActivate(null)}
-                  onClick={() => openFromRow(country.id)}
-                >
-                  <span className={styles.name}>{country.name}</span>
-                  {country.visits && (
-                    <span className={styles.visits}>
-                      {country.visits.join(', ')}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
+      <div className={styles.layout} data-mode={selected ? 'country' : 'world'}>
+        <div className={styles.nav}>
+          <NavHeader links={navLinks} />
         </div>
 
-        <BackButton href='/files/' />
-      </div>
-
-      {tip && tipCountry && !selected && (
-        <div
-          className={`${styles.tooltip} ${tip.flip ? styles.flip : ''}`}
-          style={{ left: tip.x, top: tip.y }}
-          aria-hidden='true'
-        >
-          {tipCountry.name}
-          {tipCountry.visits && (
-            <span className={styles.visits}>{tipCountry.visits.join(', ')}</span>
+        <div className={styles.head}>
+          {selected && (
+            <CountryHead
+              country={selected}
+              trip={trip}
+              onTripChange={selectTrip}
+              onClose={close}
+              failed={failed}
+              focusOnOpen={focusSheet}
+            />
           )}
         </div>
-      )}
 
-      {selected && (
-        <CountryDetail
-          key={selected.id}
-          country={selected}
-          origin={origin}
-          trip={trip}
-          onTripChange={selectTrip}
-          onClose={close}
-        />
-      )}
+        <div className={styles.globe_col} ref={globeRef}>
+          <Globe
+            lit={selected ? [] : lit}
+            onActivate={activate}
+            onSelect={open}
+            onClose={close}
+            open={selected && selected.id !== heldId ? selected : null}
+            trip={trip}
+            focus={routeFocus}
+            onFocusPlace={place => setRouteFocus(place ? { index: null, place } : null)}
+            activeState={activeState}
+            onStateActivate={setActiveState}
+            onFailed={setFailed}
+          />
+        </div>
+
+        <div className={styles.body}>
+          {selected ? (
+            <CountryBody
+              country={selected}
+              trip={trip}
+              focus={routeFocus}
+              onFocus={setRouteFocus}
+              activeState={activeState}
+              onStateActivate={setActiveState}
+            />
+          ) : (
+            <IndexSheet
+              lit={lit}
+              onRowActivate={activate}
+              onOpen={open}
+              restoreId={restoreId}
+              onRestored={onRestored}
+            />
+          )}
+        </div>
+      </div>
     </div>
   )
 }
