@@ -112,7 +112,6 @@ export const globeDrawn = () => window.dispatchEvent(new Event(GLOBE_DRAWN))
  * wait for, and a timeout lets go regardless, so a globe can't stay frozen.
  */
 export const handoffScript = (to: GlobeTarget) =>
-  FRAME_LOG +
   `(function(){
 var w=window,d=document.documentElement,T=${JSON.stringify(to)},linked=function(){return /[?&]country=/.test(location.search)};
 function go(){d.setAttribute('data-globe-go','')}
@@ -134,30 +133,3 @@ d.removeAttribute('data-globe-go');w.__globeHandoff=b;setTimeout(go,1500);wait(v
 dispatchEvent(new Event(${JSON.stringify(GLOBE_HANDOFF)}));
 });
 })()`
-
-/**
- * TEMPORARY, for PR 85 only: remove before merging. An opt-in frame log, for
- * a stutter that shows on one machine and not in any test here. Open a page
- * with #framelog to turn it on (#framelog-off to turn it off). After each
- * transition it counts frames per 100ms for 3 seconds and lists long frames
- * with the scripts in them, then shows that in the corner of the page.
- */
-const FRAME_LOG = `(function(){try{
-var K='framelog',h=location.hash;
-if(h==='#framelog')localStorage.setItem(K,'1');if(h==='#framelog-off')localStorage.removeItem(K);
-if(!localStorage.getItem(K))return}catch(e){return}
-var t0=0,loafs=[];
-try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){if(t0&&e.startTime>=t0)loafs.push(Math.round(e.startTime-t0)+'ms +'+Math.round(e.duration)+' '+e.scripts.map(function(s){return Math.round(s.duration)+' '+(s.invoker||'').slice(0,28)+' '+(s.sourceURL||'').split('/').pop().split('?')[0]}).join(', '))})}).observe({type:'long-animation-frame',buffered:true})}catch(e){}
-function run(vt,how){t0=performance.now();loafs=[];var fin=null,b=[],last=t0,worst=[];
-if(vt)vt.finished.then(function(){fin=Math.round(performance.now()-t0)});
-var turn=[],pl=null;function f(now){var i=Math.floor((now-t0)/100);b[i]=(b[i]||0)+1;var L=window.__globeLon&&window.__globeLon();if(typeof L==='number'){if(pl!==null){var dl=Math.abs(((L-pl+540)%360)-180);turn[i]=(turn[i]||0)+dl}pl=L}var g=now-last;if(g>25)worst.push(Math.round(now-t0)+':'+Math.round(g));last=now;
-if(now-t0<3000)requestAnimationFrame(f);else show()}
-function show(){var o=[location.pathname+' '+how+(vt?' vt, landed '+fin+'ms':' no vt')+' '+innerWidth+'px dpr'+devicePixelRatio,
-'frames per 100ms: '+Array.from({length:30},function(_,i){return b[i]||0}).join(' '),
-'turn per 100ms, 1/100 deg: '+Array.from({length:30},function(_,i){return Math.round((turn[i]||0)*100)}).join(' '),'gaps >25ms (at:len): '+(worst.join(' ')||'none'),'long frames: '+(loafs.join(' | ')||'none')].join('\\n');
-console.log('[framelog]\\n'+o);try{localStorage.setItem(K+'-last',o)}catch(e){}
-var d=document.getElementById('framelog')||document.body.appendChild(document.createElement('pre'));d.id='framelog';
-d.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99999;margin:0;max-width:calc(100vw - 16px);white-space:pre-wrap;font:11px/1.4 ui-monospace,monospace;color:#ddd;background:rgba(0,0,0,.85);border:1px solid #444;padding:6px 8px;pointer-events:none';d.textContent=o}
-requestAnimationFrame(f)}
-addEventListener('pagereveal',function(e){var n=performance.getEntriesByType('navigation')[0];run(e.viewTransition,n&&n.activationStart>0?'prerendered':(n?n.type:''))});
-})();`

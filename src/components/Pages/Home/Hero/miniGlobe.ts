@@ -262,8 +262,6 @@ export const mountMiniGlobe = (
     anchor?.removeEventListener('pointerleave', onLeave)
     reduced.removeEventListener('change', onMotion)
   }
-  // TEMPORARY, for the frame log (globeHandoff.ts): remove before merging.
-  ;(window as Window & { __globeLon?: () => number }).__globeLon = () => state.lon
   return {
     stop,
     lon: () => state.lon,

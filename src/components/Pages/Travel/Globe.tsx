@@ -1136,8 +1136,6 @@ const Globe = ({
     }
 
     drawRef.current = draw
-    // TEMPORARY, for the frame log (Home/Hero/globeHandoff.ts): remove before merging.
-    ;(window as Window & { __globeLon?: () => number }).__globeLon = () => engine.cam.lon
     kickRef.current = kick
 
     const resize = () => {
