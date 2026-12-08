@@ -1,0 +1,91 @@
+@use '../../../../styles/vars' as *;
+
+// The view transition back from the travel page: its globe shrinks into the
+// icon. Only the arriving page's rules style the transition, so this file
+// covers that direction and Travel/globeTransition.scss the other. Both pages
+// have to opt in for either to run. globeHandoff.ts explains the hold.
+
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
+$move: 600ms;
+// Fast off the mark and a long settle: one motion, the globe moving and
+// shrinking.
+$ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+// Both pages are black; this keeps any gap between the fading pages black too.
+::view-transition {
+  background: $primary-background;
+}
+
+::view-transition-group(travel-globe) {
+  animation-duration: $move;
+  animation-timing-function: $ease;
+}
+
+// Centred and uncropped in the group as it changes shape, so the travel
+// globe's tall box and the icon's square line up disc on disc.
+::view-transition-old(travel-globe),
+::view-transition-new(travel-globe) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+// The big globe's snapshot is sharp and the icon's is 52px, so the big one
+// carries the shrink and hands over once the ease has brought the group close
+// to the icon's own size: by 280ms it is 1.6 times the icon, by 440ms within
+// 5%. Starting at 180ms, the icon came in blown up three times over, blurred.
+// Both globes hold still meanwhile (whenLanded in globeHandoff.ts), so the
+// two line up exactly through the crossfade.
+::view-transition-old(travel-globe) {
+  animation: globe-vt-out 120ms linear 320ms both;
+}
+
+::view-transition-new(travel-globe) {
+  animation: globe-vt-in 120ms linear 280ms both;
+}
+
+// The travel page goes first and the home page comes in while the globe is
+// still settling. Later than that, the screen sat black for a beat around a
+// globe already too small to carry it.
+::view-transition-old(root),
+::view-transition-old(travel-globe-control) {
+  animation: globe-vt-out 180ms ease-out both;
+}
+
+// The travel globe's play control has no counterpart here; it fades with its
+// page rather than following the globe.
+::view-transition-group(travel-globe-control) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: globe-vt-in 200ms ease-out 120ms both;
+}
+
+// The hold: everything waits on its first frame until the icon has drawn.
+html:not([data-globe-go])::view-transition-group(*),
+html:not([data-globe-go])::view-transition-old(*),
+html:not([data-globe-go])::view-transition-new(*) {
+  animation-play-state: paused;
+}
+
+@keyframes globe-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes globe-vt-in {
+  from {
+    opacity: 0;
+  }
+}

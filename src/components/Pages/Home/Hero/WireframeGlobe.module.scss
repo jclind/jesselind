@@ -1,8 +1,68 @@
 @use '../../../../styles/vars' as *;
 
+// The icon's box, 52px. A phone caps it at 44px: the box is centred on
+// --edge-column, which is only 24px from the edge there, so anything wider runs
+// off the screen, and at 44 the disc sits about as far from the right edge as
+// the kanji logo does from the left.
+$box: 52px;
+$box-phone: 44px;
+// The globe fading in once it has loaded and drawn.
+$reveal: 0.8s;
+
 .globe {
   display: block;
   overflow: visible;
+  width: $box;
+  height: $box;
+
+  @media (max-width: $breakpoint-sm) {
+    width: $box-phone;
+    height: $box-phone;
+  }
+}
+
+// With JavaScript the wire stays out of sight: the canvas globe fades in
+// instead, and the wire only comes back if that fails. Hidden rather than
+// removed, because the svg is what gives the link its box; and paused, since
+// an `rx` animation repaints on the main thread every frame even at zero
+// opacity.
+:global(html[data-globe-js]) .globe:not(.fallback) {
+  opacity: 0;
+  visibility: hidden;
+
+  .meridian {
+    animation-play-state: paused;
+  }
+}
+
+.fallback {
+  transition: opacity $reveal ease;
+}
+
+.mini {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: $box;
+  height: $box;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity $reveal ease;
+
+  @media (max-width: $breakpoint-sm) {
+    width: $box-phone;
+    height: $box-phone;
+  }
+}
+
+.shown {
+  opacity: 1;
+}
+
+// The globe as the end of the transition back from the travel page: there
+// already, with no fade.
+.instant {
+  transition: none;
 }
 
 .wire {
@@ -37,5 +97,9 @@
 @media (prefers-reduced-motion: reduce) {
   .meridian {
     animation: none;
+  }
+  .globe,
+  .mini {
+    transition: none;
   }
 }
