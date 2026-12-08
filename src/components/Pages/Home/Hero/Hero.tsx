@@ -11,6 +11,7 @@ import './globeTransition.scss'
 // Runs during parsing, so it decides before the first frame whether a
 // transition back from the travel page waits for the icon's globe.
 const HANDOFF_SCRIPT = handoffScript('home')
+const GLOBE_JS_SCRIPT = `document.documentElement.setAttribute('data-globe-js','')`
 
 // Chromium prerenders the travel page once the pointer has rested on the icon
 // for 200ms, or on pointerdown ("moderate"). The click then activates a page
@@ -55,6 +56,8 @@ const Hero = () => {
 
   return (
     <div className={`${styles.hero}`} id='hero'>
+      {/* Hides the wire fallback before first paint (WireframeGlobe.module.scss). */}
+      <script dangerouslySetInnerHTML={{ __html: GLOBE_JS_SCRIPT }} />
       <script dangerouslySetInnerHTML={{ __html: HANDOFF_SCRIPT }} />
       <script dangerouslySetInnerHTML={{ __html: SPECULATION_SCRIPT }} />
       {/* <div className={styles.content}> */}

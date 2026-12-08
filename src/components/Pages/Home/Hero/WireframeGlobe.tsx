@@ -27,11 +27,13 @@ import {
  * the reduced-motion fallback — without them, pausing the animation would stack
  * four identical circles.
  *
- * Since the travel page moved to a real globe, this wire is only the first
- * paint. Once the page has loaded and gone idle, miniGlobe.ts and its grid load
- * and draw that globe into a canvas over the wire, and the two crossfade. The
- * canvas is absolutely placed in the same box, so nothing beside it moves. If
- * either fails to load, the wire just stays.
+ * Since the travel page moved to a real globe, this wire is only the fallback.
+ * Once the page has loaded and gone idle, miniGlobe.ts and its grid load and
+ * draw that globe into a canvas, which fades in. Until then the slot is empty:
+ * the wire showing first and then crossfading read as a loading skeleton. The
+ * wire still gives the link its box, and the canvas sits absolutely in it, so
+ * nothing beside it moves. The wire shows only if the globe fails to load, or
+ * without JavaScript (Hero's inline script sets data-globe-js on <html>).
  *
  * It is also one end of the view transition into the travel page; see
  * globeHandoff.ts.
@@ -52,6 +54,7 @@ const WireframeGlobe = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wireRef = useRef<SVGSVGElement>(null)
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [onScreen, setOnScreen] = useState(true)
 
   useEffect(() => {
@@ -101,16 +104,22 @@ const WireframeGlobe = () => {
         .then(([{ mountMiniGlobe }, data]) => {
           if (cancelled || !canvasRef.current) return
           globe = mountMiniGlobe(canvasRef.current, data, handed ?? undefined)
-          if (!globe) return
+          if (!globe) {
+            setFailed(true)
+            if (handed !== null) globeDrawn()
+            return
+          }
           if (handed !== null) {
             freeze()
             setInstant(true)
           }
           setReady(true)
         })
-        // The wire is a complete icon on its own; a failed load keeps it, and
+        // The wire is a complete icon on its own; a failed load shows it, and
         // a transition waiting on the globe goes ahead with the wire.
         .catch(() => {
+          if (cancelled) return
+          setFailed(true)
           if (handed !== null) globeDrawn()
         })
     }
@@ -204,7 +213,7 @@ const WireframeGlobe = () => {
     <>
       <svg
         ref={wireRef}
-        className={`${styles.globe} ${ready ? styles.faded : ''} ${instant ? styles.instant : ''} ${onScreen ? '' : styles.paused}`}
+        className={`${styles.globe} ${failed ? styles.fallback : ''} ${instant ? styles.instant : ''} ${onScreen ? '' : styles.paused}`}
         viewBox='0 0 64 64'
         width='52'
         height='52'
