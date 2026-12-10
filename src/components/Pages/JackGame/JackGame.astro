@@ -336,7 +336,7 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   // Build (or rebuild) the program and run it. Used for the first load and by
   // the restart button.
   let starting = false;
-  async function start() {
+  async function start(byVisitor = false) {
     if (starting) return; // ignore re-entrant clicks while a build is in flight
     starting = true;
     setStatus('loading…');
@@ -349,7 +349,12 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     halted = false;
     painted.fill(-1);
     setStatus('');
-    canvas.focus();
+    // The first load can finish after the visitor has scrolled on or put the
+    // focus somewhere else, so only take it if the game is still in front of
+    // them.
+    if (byVisitor || (onScreen && document.activeElement === document.body)) {
+      canvas.focus({ preventScroll: !byVisitor });
+    }
     ensureLoop();
   }
 
@@ -357,32 +362,48 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     // The game needs a physical keyboard. CSS (see the media query) hides the
     // game and shows a "desktop only" notice on small / touch screens; here we
     // match the same condition to skip loading and running the VM for a hidden
-    // game. The width clause catches phones/tablets that report an
-    // unexpected pointer/hover (e.g. iPadOS reporting as desktop).
+    // game, until the window is widened. The width clause catches
+    // phones/tablets that report an unexpected pointer/hover (e.g. iPadOS
+    // reporting as desktop).
     const noKeyboard = window.matchMedia(
       '(hover: none) and (pointer: coarse), (max-width: 768px)'
-    ).matches;
-    if (noKeyboard) return;
+    );
 
     // Feed keyboard state into the VM. The Jack OS reads a single word at the
-    // keyboard address; we write the current key on keydown and 0 on keyup.
+    // keyboard address, so the newest held key wins, and letting it go brings
+    // back the one held before it.
+    const held = new Map<string, number>(); // physical key -> Hack keycode
+    const press = () => vm?.Keyboard.set(0, [...held.values()].at(-1) ?? 0);
+    const releaseAll = () => {
+      held.clear();
+      press();
+    };
     canvas.addEventListener('keydown', (e) => {
       if (!vm) return;
       const code = hackKeyCode(e);
       if (code === null) return;
       if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
-      vm.Keyboard.set(0, code);
+      held.set(e.code, code);
+      press();
     });
-    canvas.addEventListener('keyup', () => vm?.Keyboard.set(0, 0));
+    canvas.addEventListener('keyup', (e) => {
+      // A Mac sends no keyup for a key let go while Command is down.
+      if (e.key === 'Meta') return releaseAll();
+      held.delete(e.code);
+      press();
+    });
     // Clear held keys if focus leaves the canvas (avoids "stuck" movement).
-    canvas.addEventListener('blur', () => vm?.Keyboard.set(0, 0));
+    canvas.addEventListener('blur', releaseAll);
 
     new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting;
       if (onScreen && vm && !halted) ensureLoop();
     }).observe(canvas);
 
-    start();
+    if (!noKeyboard.matches) start();
+    noKeyboard.addEventListener('change', () => {
+      if (!noKeyboard.matches && !vm) start();
+    });
   }
 
   // Size toggle: snap the canvas between its default size and a larger 2x view
@@ -401,7 +422,7 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   // Restart button: rebuild the program from scratch and run it again. Lets a
   // player replay after the game halts (or just reset mid-run).
   document.getElementById('jack-restart')?.addEventListener('click', () => {
-    start();
+    start(true);
   });
 
   main();
