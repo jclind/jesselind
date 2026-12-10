@@ -140,8 +140,8 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   const SCREEN_WORDS = (WIDTH * HEIGHT) / 16; // 8192 words, 16 px each
   const WORDS_PER_ROW = WIDTH / 16; // 32
 
-  // How many VM instructions to execute per animation frame. This is the speed
-  // knob: too low and the game crawls, too high and the tab janks. Tune per game.
+  // The most VM instructions to run in one animation frame. Too low and the game
+  // crawls, too high and the tab janks. This game uses about 2,300 a tick.
   const STEPS_PER_FRAME = 30000;
 
   const canvas = document.getElementById('jack-canvas') as HTMLCanvasElement;
@@ -266,23 +266,52 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
   let halted = false;
   let loopActive = false; // guards against stacking multiple rAF loops
   // Whether any of the canvas is on screen. The loop stops while it isn't and
-  // picks up where it left off when it scrolls back. A pending Sys.wait still
-  // finishes in the meantime, which only means the next frame starts released.
+  // picks up where it left off when it scrolls back.
   let onScreen = true;
 
-  function frame() {
+  // The game ends every tick with Sys.wait(16). The simulator's wait is a
+  // timer, but a tick can only start on a frame, so the game's speed depended
+  // on the screen: 30 ticks a second at 60 Hz, but 60 at 120 Hz. Jesse made it
+  // to play at 30, so the frame loop ends the wait itself, at 30 on any
+  // screen. A late frame runs two ticks to catch up.
+  const TICK = 1000 / 30;
+  const SLOP = 2; // frames don't land to the millisecond; this near is due
+  let waiting = false;
+  let now = 0; // this frame's time
+  let wakeAt = 0; // when the current wait is due
+
+  function paceWaits(vm: any) {
+    const sys = vm.os.sys;
+    const wait = sys.wait.bind(sys);
+    sys.wait = (ms: number) => {
+      if (ms <= 0) return wait(ms); // a game error, which the simulator reports
+      sys.block();
+      waiting = true;
+      // Counting from the last due time keeps the average right at 100 or 144
+      // Hz, and the max() drops what built up while the game was off screen.
+      wakeAt = Math.max(wakeAt, now - TICK) + Math.ceil(ms / TICK) * TICK;
+    };
+  }
+
+  function frame(time: number) {
+    now = time;
     if (vm) {
       if (!halted) {
         for (let i = 0; i < STEPS_PER_FRAME; i++) {
+          if (waiting) {
+            if (now < wakeAt - SLOP) break;
+            waiting = false;
+            vm.os.sys.release();
+          }
           const res = vm.step(); // undefined = running/blocked, number = halted
           if (typeof res === 'number') {
             halted = true;
             break;
           }
-          // Blocked on Sys.wait or a key read. Every release comes from a timer,
-          // a promise, or the next animation frame, none of which can run until
-          // this loop returns, so any more steps this frame would be no-ops.
-          if (vm.os.sys.blocked) break;
+          // Blocked on a key read. Its release comes from a promise or the next
+          // animation frame, which can't run until this loop returns, so any
+          // more steps this frame would be no-ops.
+          if (vm.os.sys.blocked && !waiting) break;
         }
       }
       render(vm);
@@ -315,6 +344,8 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
     starting = false;
     if (!next) return; // loadVm already surfaced the error
     vm = next;
+    paceWaits(vm);
+    waiting = false;
     halted = false;
     painted.fill(-1);
     setStatus('');
