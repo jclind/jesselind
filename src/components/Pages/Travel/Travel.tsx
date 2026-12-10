@@ -43,6 +43,9 @@ const urlFor = (country: TravelCountryType, trip: number | null) => {
 
 const worldUrl = () => window.location.pathname
 
+/** Whether this entry was opened from the world, so back closes the country. */
+const wasPushed = () => Boolean(window.history.state?.country)
+
 const warm = (country: TravelCountryType) => {
   const request = country.regions
     ? loadRegions(country.regions.source)
@@ -167,6 +170,7 @@ const Travel = () => {
     const linked = fromSearch(window.location.search)
 
     if (linked.id) {
+      pushedRef.current = wasPushed()
       const country = travelCountries.find(c => c.id === linked.id)!
       warm(country)
       setTrip(linked.trip)
@@ -188,8 +192,8 @@ const Travel = () => {
     const onPop = () => {
       clearTimeout(flightRef.current)
       setHeldId(null)
-      pushedRef.current = false
       const back = fromSearch(window.location.search)
+      pushedRef.current = back.id !== null && wasPushed()
       setTrip(back.trip)
       if (back.id) {
         setSelectedId(back.id)

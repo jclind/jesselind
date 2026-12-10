@@ -953,7 +953,11 @@ $control: 32px;
   }
 
   // A zoomed map is a panel between the head and the list.
+  // Shorter than the screen, since a swipe on the map pans it and a sideways
+  // phone needs somewhere left to scroll the page from.
   .layout[data-mode='country'] .globe_col {
+    max-height: 78vh;
+    max-height: 78svh;
     border-top: 1px solid $border-color;
     border-bottom: 1px solid $border-color;
   }
