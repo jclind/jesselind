@@ -42,7 +42,7 @@ for _ in $(seq 20); do curl -s -o /dev/null "$BASE/" && break; sleep 0.5; done
 
 for path in / /contact/ /projects/tridle/ /files/notes/ /files/notes/hello-world/ \
   /files/notes/nurture/ /files/notes/building-a-computer/ /files/media/ /files/travel/ \
-  /sitemap-index.xml /sitemap-0.xml /game/files.json /robots.txt; do
+  /sitemap-index.xml /sitemap-0.xml /game/files.json /robots.txt /images/og_image.png; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE$path")
   [ "$code" = 200 ] && pass "$path" || fail "$path -> $code"
 done

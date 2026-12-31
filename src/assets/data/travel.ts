@@ -152,7 +152,7 @@ export const travelCountries: TravelCountryType[] = [
   {
     id: '392',
     name: 'Japan',
-    visits: ['May 2023', 'May–Jul 2025'],
+    visits: ['Apr 2023', 'Apr–Jul 2025'],
     routes: [
       ['Tokyo', 'Sapporo', 'Hakodate', 'Tokyo', 'Yokohama', 'Kyoto', 'Osaka', 'Tokyo'],
       [
