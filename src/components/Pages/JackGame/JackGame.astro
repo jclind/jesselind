@@ -131,7 +131,12 @@ const intro = notes.find((n) => n.link === 'building-a-computer')?.text ?? []
       import('../../../lib/n2t-sim/vm/vm.js'),
       import('../../../lib/n2t-sim/languages/vm.js'),
       import('../../../lib/n2t-sim/vendor/jiffies/result.js'),
-    ]).then(([vm, lang, result]) => ({ Vm: vm.Vm, VM: lang.VM, isErr: result.isErr }));
+    ])
+      .then(([vm, lang, result]) => ({ Vm: vm.Vm, VM: lang.VM, isErr: result.isErr }))
+      .catch((err) => {
+        simulator = null; // so restart fetches it again
+        throw err;
+      });
     return simulator;
   }
 
